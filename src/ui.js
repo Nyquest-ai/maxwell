@@ -305,9 +305,17 @@ function sidebar() {
   $('#foot').innerHTML=btn('themes','theme','Themes <small>'+gambitThemes[state.prefs.theme][0]+'</small>')+btn('prefs','settings','Settings')+
     '<div class="secure">'+icon('lock',14)+' Encrypted on this PC</div>';
 }
+// The version under the name, and an Update pill when a newer Maxwell is out (0.92).
+function updatePill(){
+  const u=state.update;
+  if(!u?.version)return '';
+  return '<button type="button" class="updatePill" data-do="updatePill"'+(updateBusy?' disabled':'')+' title="'+esc('Maxwell '+u.version+' is available. You have '+state.version+'. Click to update; Maxwell reopens with your chats and tabs.')+'">'+icon('up',14)+(updateBusy?'Updating…':'Update to '+esc(u.version))+'</button>';
+}
 function topbar() {
+  const v=$('#appVersion');
+  if(v){v.textContent='v'+state.version;v.title='Maxwell '+state.version+' · Updates';v.setAttribute('aria-label','Maxwell version '+state.version+'. Open Updates');}
   $('#thread-title').innerHTML=mini('side','panel','Toggle history')+btn('menu','', '<b class="ell">'+esc(state.chat.title)+'</b>'+icon('down',14),'title','Chat actions');
-  $('#win').innerHTML=mini('guide','info','How handoffs work')+mini('inspect','inspect','Toggle assistant panel')+'<span class="sep"></span>'+mini('minimize','small','Minimize')+mini('maximize','max','Maximize or restore')+mini('close','close',state.prefs?.closeToTray!==false?'Close · Maxwell keeps running in the notification area (Ctrl + Q quits)':'Close Maxwell');
+  $('#win').innerHTML=updatePill()+mini('guide','info','How handoffs work')+mini('inspect','inspect','Toggle assistant panel')+'<span class="sep"></span>'+mini('minimize','small','Minimize')+mini('maximize','max','Maximize or restore')+mini('close','close',state.prefs?.closeToTray!==false?'Close · Maxwell keeps running in the notification area (Ctrl + Q quits)':'Close Maxwell');
 }
 function bar(value) {
   return '<span class="bar"><i style="width:'+Math.max(0,Math.min(100,value))+'%"></i></span>';
@@ -547,7 +555,7 @@ function notices() {
     (state.updated.items.length?btn('whatsNew','book','What’s new'):'')+btn('dismissUpdated','close','','mini','Dismiss')+'</div>';
   if(state.updateFailed&&!state.running)html+='<div class="notice warn">'+esc(updateFailText(state.updateFailed.code))+btn('updateNow','sync','Try again')+btn('dismissUpdated','close','','mini','Dismiss')+'</div>';
   if(state.shared?.status==='pending')html+='<div class="notice warn">'+icon('note')+esc('MAXWELL.md changed since you last approved it, so assistants do not get it until you review it.')+btn('sharedReview','eye','Review')+'</div>';
-  if(state.update&&!state.running)html+='<div class="notice">'+icon('spark')+esc('Maxwell '+state.update.version+' is available.')+btn('updateNow','up','Update now')+btn('updates','','Details')+'</div>';
+  // A newer Maxwell shows as the Update pill in the top bar (0.92), not a notice here.
   $('#notices').innerHTML=html;
 }
 function rich(text) {
@@ -1052,7 +1060,7 @@ async function updates(refresh=true){
     ${u.token?'<label class="toggle"><input id="updRemove" type="checkbox"> Forget the saved token</label>':''}
     <p>For a private repository, Maxwell uses the GitHub sign-in that git already has on this PC. It never asks for it and sends it only to GitHub. A public repository needs no sign-in. Save a token only to use a different account. It is stored with your encrypted profile.</p></div>
     <div id="updFolder" ${github?'hidden':''}><label>Folder<input id="updPath" value="${esc(u.folder)}" placeholder="Folder with Maxwell-Setup-x.y.z-x64.exe and its .sha256 file"></label>${btn('updateFolder','folder','Choose folder','outline')}</div>
-    <label class="toggle"><input id="updAuto" type="checkbox" ${u.auto?'checked':''}> Check for updates when Maxwell starts</label>
+    <label class="toggle"><input id="updAuto" type="checkbox" ${u.auto?'checked':''}> Check for updates automatically, when Maxwell starts and every 6 hours</label>
     <p>Maxwell installs an update only after its download matches the release checksum. Setup backs up the current version first.</p>
     ${btn('updateSave','check','Save settings','outline')}</details></div>`,
     btn('updateCheck','sync','Check now','outline')+
@@ -1074,23 +1082,27 @@ async function updateAction(op){
   if(op==='updateFolder'){const {folder}=await call('updateFolder');if(folder)$('#updPath').value=folder;return;}
   if(op==='updateSave'){await saveUpdates();await updates(false);return say('Update settings saved');}
   if(op==='updateCheck'){await saveUpdates();say('Checking for updates…');updateInfo=await call('updateCheck');
-    state.update=updateInfo.found?.newer?{version:updateInfo.found.version}:null;notices();return updates(false);}
+    state.update=updateInfo.found?.newer?{version:updateInfo.found.version}:null;notices();topbar();return updates(false);}
   if(op==='updateDownload'){document.querySelector('[data-do=updateDownload]')?.setAttribute('disabled','');say('Downloading the update…');updateInfo=await call('updateDownload');return updates(false);}
   if(op==='updateInstall'){await saveDraft();return call('updateInstall');}
   if(op==='updateNow')return updateNow();
+  if(op==='updatePill'){
+    if(state.running)return say('A reply is still running. Update once it finishes, or stop it first.');
+    return updateNow();
+  }
 }
 // One step: check if needed, download and verify, then close, install and reopen.
 let updateBusy=false;
 async function updateNow(){
   if(updateBusy)return say('The update is already under way.');
-  updateBusy=true;
+  updateBusy=true;topbar();
   document.querySelectorAll('[data-do=updateNow]').forEach(b=>b.setAttribute('disabled',''));
   try{
     let info=await call('updateView');
     if(!info.ready){
       if(!info.found?.newer){say('Checking for updates…');info=await call('updateCheck');}
       if(!info.found?.newer){
-        updateInfo=info;state.update=null;state.updateFailed=null;notices();
+        updateInfo=info;state.update=null;state.updateFailed=null;notices();topbar();
         if($('#updSource'))await updates(false);
         return say('You have the latest version, '+info.current+'.');
       }
@@ -1102,7 +1114,7 @@ async function updateNow(){
     await saveDraft();
     await call('updateInstall');
   }finally{
-    updateBusy=false;
+    updateBusy=false;topbar();
     document.querySelectorAll('[data-do=updateNow]').forEach(b=>b.removeAttribute('disabled'));
   }
 }
@@ -1406,7 +1418,7 @@ async function act(op,arg='') {
   // Choosing another assistant while this chat replies opens a new chat on it (see 'switch').
   const waits=['optionToggle','folder','setFolder','clearFolder','chatFolderAdd','chatFolderRemove','edits','saveAccess','saveAgentOptions','runCodexReview','sendClaudeCloud','choose','remove','delete','compactChat','compactClear',
     'diffRevert','diffCommit','manual','readerBuild','retryContext','chatOnly','checkFix','pickModel','pickEffort'];
-  const appWide=['palette','paletteGo','prefs','savePrefs','themes','saveTheme','sampleTheme','updates','updateCheck','updateSave','updateDownload','updateFolder','updateInstall','updateNow','whatsNew',
+  const appWide=['palette','paletteGo','prefs','savePrefs','themes','saveTheme','sampleTheme','updates','updateCheck','updateSave','updateDownload','updateFolder','updateInstall','updateNow','updatePill','whatsNew',
     'dismissUpdated','telegram','telegramFind','telegramPick','telegramTest','telegramSave','inbox','inboxRead','usage','spending','spendSave',
     'diagnostics','copyDiagnostics','clearDiagnostics','oldProfileRemove','oldProfileRemoveNow','liveChecks','liveCheck','liveChecksCopy','liveCheckRun','liveChecksAll','gather','gatherScan','gatherGo','gatherImports','gatherShortcuts','gatherShortcutsNow','gatherRestore','gatherCleanAll','gatherCleanNone','gatherClean','gatherCleanBack','gatherCleanupNow','panelTab','panelSort','panelFold','panelPick','panelPickOne','panelPickGroup','panelPickAll','panelPickNone','panelDelete','panelDeleteNow','panelArchive','showChats','maxwellFolder','maxwellShared','sharedReview','sharedUse','sharedOff','guide','schedules','scheduleNew','scheduleEdit','scheduleSave','scheduleOpen','scheduleDelete',
     'scheduleDeleteConfirm','copyReply','search','match','chatList','menu','export','connect','previewOpen','previewReload','previewShot','voice','voiceModelRemove','ocrLanguagesRemove','memory','rememberReply','saveMemory','prompts','promptNew','promptEdit','promptSave','promptDelete','promptFrom','promptUse','archiveChat','unarchiveChat','find','zoomIn','zoomOut','zoomReset','keepChat','shortcuts','bookmarkTurn','tags','tagAdd','tagsSave','exportHtml','exportPdf'];
@@ -1706,7 +1718,7 @@ async function act(op,arg='') {
     case 'dismissUpdated':return change('dismissUpdated');
     case 'whatsNew':return modal('What’s new in Maxwell '+esc(state.updated.version),'<ul class="whatsnew">'+state.updated.items.map(i=>'<li>'+esc(i)+'</li>').join('')+'</ul>',
       btn('dismissUpdated','check','Got it','primary'));
-    case 'updateFolder':case 'updateSave':case 'updateCheck':case 'updateDownload':case 'updateInstall':case 'updateNow':return updateAction(op);
+    case 'updateFolder':case 'updateSave':case 'updateCheck':case 'updateDownload':case 'updateInstall':case 'updateNow':case 'updatePill':return updateAction(op);
     case 'diffRevert':keepComments();return revertDiff(arg);
     case 'diffComment':case 'diffLayout':case 'diffUncomment':case 'diffSendComments':case 'diffReview':case 'diffCommit':return diffAction(op,arg);
     case 'voice':{
@@ -2139,7 +2151,7 @@ const layoutKey='gambit.layout.v1';
 try{const l=JSON.parse(localStorage.getItem(layoutKey)||'{}');$('#layout').classList.toggle('fold',l.fold===true);$('#layout').classList.toggle('hide',l.hide===true);}catch{}
 window.relay.onEvent((key,value)=>{
   if(key==='menuRewrite'){rewriteSelection(value).catch(err=>say(err.message));return;}
-  if(key==='update'&&state){state.update=value;notices();return;}
+  if(key==='update'&&state){state.update=value;notices();topbar();return;}
   if(key==='schedules'){scheduleUI.update(value);return;}
   if(key==='gatherProgress'){gatherUI.onProgress(value);return;}
   if(key==='updateProgress'){

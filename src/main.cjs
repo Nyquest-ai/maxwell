@@ -76,10 +76,11 @@ else {
         }).catch(()=>{}); // Offline choices remain accessible with manual refresh.
       }
       host.poll();
-      // A quiet check once per launch. Failures, such as a private repository without a token, stay silent.
-      if (require('./updater.cjs').settings(host.db.prefs).auto) setTimeout(() => host.command('updateCheck')
-        .then(found => { if (found.found?.newer && !win.isDestroyed()) host.push('update', { version: found.found.version }); })
-        .catch(() => {}), 15000);
+      // Quiet checks 15 seconds after the start and then every 6 hours, since Maxwell keeps
+      // running in the notification area (0.92). A newer version shows as the Update pill.
+      // Failures, such as a private repository without a token, stay silent.
+      const updates = require('./update-check.cjs').startChecks({ host, alive: () => !win.isDestroyed() });
+      win.once('closed', updates.stop);
       const timer=setInterval(()=>host.poll(),600000);
       // Scheduled tasks check every 30 seconds and catch up once after a start.
       const scheduled=setInterval(()=>host.scheduler.tick().catch(()=>{}),30000);

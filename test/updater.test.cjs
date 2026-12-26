@@ -274,3 +274,27 @@ test('the saved Nyquest-ai/nyquest-maxwell repository moves to Nyquest-ai/maxwel
   assert.equal(moveFormerRepo(prefs), false, 'only once');
   assert.equal(settings({}).repo, 'Nyquest-ai/maxwell', 'the default is the new name');
 });
+
+test('a background check keeps a verified download of the same version (0.92)', async t => {
+  const dir = temp(t);
+  const vault = { isEncryptionAvailable: () => true, encryptString: s => Buffer.from(s).reverse(), decryptString: b => Buffer.from(b).reverse().toString('utf8') };
+  const host = new Host({ dir, vault, dialog: {}, readMeters: async () => ({}), push: () => {},
+    cli: { discover: async () => ({}), runCli: async () => ({ text: '' }) }, api: { checkApi: async () => ({ models: [] }), runApi: async () => ({ text: '' }) } });
+  const real = { check: updater.check, download: updater.download };
+  t.after(() => Object.assign(updater, real));
+  let latest = '9.0.0';
+  updater.check = async () => ({ newer: true, version: latest, name: 'Maxwell-Setup-' + latest + '-x64.exe' });
+  updater.download = async found => { assert.equal(host.updating, true); return { file: 'C:/x/setup.exe', version: found.version, sha256: 'ab' }; };
+  await host.command('updateCheck');
+  await host.command('updateDownload');
+  assert.equal(host.updating, false);
+  assert.equal(host.update.ready.version, '9.0.0');
+  await host.command('updateCheck');
+  assert.equal(host.update.ready?.version, '9.0.0', 'still ready');
+  latest = '9.0.1';
+  await host.command('updateCheck');
+  assert.equal(host.update.ready, undefined, 'a newer release needs its own download');
+  updater.download = async () => { throw Error('offline'); };
+  await assert.rejects(host.command('updateDownload'), /offline/);
+  assert.equal(host.updating, false);
+});

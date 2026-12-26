@@ -976,20 +976,27 @@ class Host {
       }
       if (op === 'updateCheck') {
         const found = await updater.check({ prefs: this.db.prefs, token: this.db.secrets.github, current: version });
-        this.update = { found };
+        // A download already verified for this version stays ready (0.92: checks also run in the background).
+        const ready = this.update?.ready && this.update.ready.version === found.version ? this.update.ready : null;
+        this.update = { found, ...(ready && { ready }) };
         return this.updateView();
       }
       // Downloading never starts the installer. That needs a separate, explicit step.
       check(this.update?.found?.newer, 'Check for updates first.');
       check(!this.workingCount, 'Wait for running replies to finish before updating.');
       let last = 0;
-      this.update.ready = await updater.download(this.update.found, { token: this.db.secrets.github,
-        onProgress: (done, total) => {
-          const now = Date.now();
-          if (now - last < 250 && done < total) return;
-          last = now;
-          this.push('updateProgress', { done, total });
-        } });
+      const target = this.update;
+      this.updating = true;
+      try {
+        target.ready = await updater.download(target.found, { token: this.db.secrets.github,
+          onProgress: (done, total) => {
+            const now = Date.now();
+            if (now - last < 250 && done < total) return;
+            last = now;
+            this.push('updateProgress', { done, total });
+          } });
+      } finally { this.updating = false; }
+      this.update = target;
       return this.updateView();
     }
     if (op === 'diagnostics') return { version, entries: this.diagnostics.list(), crashes: crashLog.list(this.dir), oldCopies: require('./vault.cjs').oldCopies(this.dir) };

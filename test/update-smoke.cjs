@@ -1,6 +1,6 @@
 'use strict';
 // Desktop exercise for Settings → Updates with a folder source, then the
-// one-click "Update now" from the notice. The installer launch and the quit
+// one-click Update pill in the top bar (0.92; before, a notice), with the version under the name. The installer launch and the quit
 // are replaced, so nothing is installed and this window stays open.
 const { app, safeStorage } = require('electron');
 const path = require('node:path');
@@ -39,6 +39,8 @@ async function smoke() {
     throw Error('Timed out '+code+' '+await run('document.body.innerText.slice(-500)'));
   };
   await until('document.querySelector("[data-do=send]")');
+  assert.equal(await run('document.querySelector("#appVersion").textContent'),'v'+require(path.join(src,'..','package.json')).version);
+  assert.equal(await run('!!document.querySelector("#win .updatePill")'),false,'no pill without an update');
   await click('prefs');await until('document.querySelector("[data-do=updates]")');
   await click('updates');await until('document.querySelector("#updSource")');
   assert.match(await run('document.querySelector("#popup").innerText'),/Installed version: \d+\.\d+\.\d+/);
@@ -55,10 +57,12 @@ async function smoke() {
   fs.writeFileSync(path.join(root,'dist','preview','update-now.png'),(await web.capturePage()).toPNG());
   console.log('PASS · Settings → Updates checks a folder and offers one Update now button');
   await run('document.querySelector("#popup").close()');
-  await until('document.querySelector("#notices [data-do=updateNow]")');
-  assert.match(await run('document.querySelector("#notices").innerText'),/Maxwell 99\.0\.0 is available/);
-  // One click from the notice: download, verify, then install with reopen and quit. No confirmation.
-  await run('document.querySelector("#notices [data-do=updateNow]").click()');
+  await until('document.querySelector("#win .updatePill")');
+  assert.equal(await run('document.querySelector("#win .updatePill").innerText.trim()'),'Update to 99.0.0');
+  assert.ok(!(await run('document.querySelector("#notices").innerText')).includes('is available'),'the pill replaces the notice');
+  if(process.env.MAXWELL_SHOTS){win.showInactive();await wait(400);fs.writeFileSync(path.join(process.env.MAXWELL_SHOTS,'update-pill.png'),(await web.capturePage()).toPNG());}
+  // One click on the pill: download, verify, then install with reopen and quit. No confirmation.
+  await run('document.querySelector("#win .updatePill").click()');
   for(let i=0;i<200&&!launched.length;i++)await wait(50);
   assert.equal(launched.length,1,'Setup launched once');
   const [file,pid,,exe,opts]=launched[0];
@@ -67,7 +71,7 @@ async function smoke() {
   assert.equal(pid,process.pid);assert.equal(exe,process.execPath);
   assert.deepEqual(opts,{reopen:true});
   assert.equal(quit,1,'Maxwell closes for Setup');
-  console.log('PASS · Update now downloads, verifies, starts Setup in update mode and closes, with no extra clicks');
+  console.log('PASS · The Update to … pill downloads, verifies, starts Setup in update mode and closes, with no extra clicks');
   fs.rmSync(path.dirname(host.update.ready.file),{recursive:true,force:true});
   // Reopened after a Setup that failed: the notice says so and offers Try again.
   host.updateFailed={code:5,version:'0.0.1'};
