@@ -3,6 +3,7 @@
 // and projects (0.37). Every result runs through the normal action handler,
 // so the rules for a running reply apply here too. Since 0.49 matching is
 // fuzzy (src/fuzzy.js): prefixes, one or two typos, ranked by relevance.
+// Bookmarked messages (0.91) from every chat are a group of their own.
 const paletteUI=(()=>{
   let items=[], index=0, ticket=0, found=[];
   const ACTIONS=[
@@ -36,6 +37,8 @@ const paletteUI=(()=>{
     ...(c.id==='codex'&&c.folder?[['cloudChanges','import','Bring Codex Cloud changes here','cloud task diff apply pull changes']]:[]),
     ...(c.id==='claude'?[['claudeCloud','up','Claude cloud session','cloud remote send environment teleport']]:[]),
     ...(c.temporary?[['keepChat','check','Keep this temporary chat','save temporary']]:[]),
+    ...(c.temporary?[]:[['tags','tag','Tags for this chat','label category group organize hashtag','{uuid}']]),
+    ['exportHtml','export','Export as web page','html save share formatted','{uuid}'],['exportPdf','export','Export as PDF','print save share document','{uuid}'],['export','export','Export as Markdown','md save text'],
     c.archived?['unarchiveChat','box','Unarchive this chat','restore chat list','{uuid}']:['archiveChat','box','Archive this chat','hide move out of list','{uuid}'],
     ['folder','folder','Choose project folder','link folder'],['preview','eye','Preview handoff','context tokens'],
     ...(c.turns.length>=4?[['compactChat','sync','Summarize earlier turns','compact summary','{uuid}']]:[]),
@@ -48,13 +51,15 @@ const paletteUI=(()=>{
     ['checkpoints','Undo snapshots','review undo'],['nativeSessions','Continue assistant sessions','resume cache'],
     ['reviewCommands','Project command reviews','approve commands'],
     ['closeToTray','Keep running in the notification area','tray background close minimize system quit exit'],['startWithWindows','Start with Windows','startup login boot sign in'],
-    ['quickKey','Global shortcut Ctrl + Alt + M','hotkey quick ask anywhere']];
+    ['quickKey','Global shortcut Ctrl + Alt + M','hotkey quick ask anywhere'],['quickEntry','Quick entry box','popup ask from any app ctrl alt m small window']];
   function all(){
     const c=state.chat,list=[];
     for(const [op,ico,label,words,arg] of [...ACTIONS,...CHAT_ACTIONS(c)])list.push({group:'Actions',ico,label,words,op,arg:arg==='{uuid}'?c.uuid:arg||''});
     for(const p of state.prompts||[])list.push({group:'Saved prompts',ico:'note',label:'/'+p.name,words:'prompt '+p.text.slice(0,200),op:'promptUse',arg:p.id,hint:'Insert in the message box'});
     for(const t of state.list.filter(t=>!t.temporary).sort((a,b)=>b.updated-a.updated))
       list.push({group:'Chats',ico:t.running?'sync':t.archived?'box':'chat',label:t.title,words:metalabel(t.id)+(t.archived?' archived':''),op:'open',arg:t.uuid,hint:metalabel(t.id)+(t.archived?' · archived':'')+(t.running?' · working':t.unread?' · new reply':'')});
+    for(const b of state.bookmarks||[])
+      list.push({group:'Bookmarks',ico:'bookmark',label:b.text||b.title,words:'bookmark bookmarked saved message '+b.title,op:'match',arg:b.uuid+'/'+b.index,hint:b.title});
     for(const id of assistantList())if(id!==c.id)
       list.push({group:'Assistants',ico:'hand',label:(state.running?'New chat with ':'Switch to ')+metalabel(id),words:'assistant provider '+id,op:'switch',arg:id});
     for(const m of state.connections[c.id]?.choices||[])

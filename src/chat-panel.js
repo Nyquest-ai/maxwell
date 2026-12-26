@@ -8,11 +8,13 @@
 // shows, and deletes them with one confirmation.
 // Archive (0.89) moves chats into a folded Archived group at the end, out of the
 // way but still searchable; Unarchive brings them back.
+// Tags (0.91) show as #tag on each row, the filter finds them, and the Tags sort
+// lists each tag's chats (a chat with two tags is under both), then No tag.
 const chatPanel=(()=>{
   const key='maxwell.panel.v1';
   let saved={};
   try{saved=JSON.parse(localStorage.getItem(key))||{};}catch{}
-  const SORTS=[['recent','clock','Recent'],['name','chat','Name'],['source','import','Source'],['project','folder','Project']];
+  const SORTS=[['recent','clock','Recent'],['name','chat','Name'],['source','import','Source'],['project','folder','Project'],['tags','tag','Tags']];
   let tab=saved.tab==='assistants'?'assistants':'chats';
   let sort=SORTS.some(s=>s[0]===saved.sort)?saved.sort:'recent';
   const folded=new Set(Array.isArray(saved.folded)?saved.folded.filter(x=>typeof x==='string').slice(0,100):[]);
@@ -28,10 +30,11 @@ const chatPanel=(()=>{
     return d.toDateString()===now.toDateString()?d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):
       d.toLocaleDateString([],{month:'short',day:'numeric',...(d.getFullYear()!==now.getFullYear()&&{year:'numeric'})});
   };
-  const words=t=>(t.title+' '+(t.source||HERE)+' '+metalabel(t.id)+' '+(t.place||'')).toLowerCase();
+  const tagText=t=>(t.tags||[]).map(x=>'#'+x).join(' ');
+  const words=t=>(t.title+' '+(t.source||HERE)+' '+metalabel(t.id)+' '+(t.place||'')+' '+tagText(t)).toLowerCase();
   function row(t){
     const [status,label]=activity(t),active=t.uuid===state.chat.uuid,on=picked.has(t.uuid);
-    const meta=[t.source?'From '+t.source+(t.mark!==t.id?' · on '+metalabel(t.id):''):metalabel(t.id),t.place,when(t.updated)].filter(Boolean).join(' · ');
+    const meta=[t.source?'From '+t.source+(t.mark!==t.id?' · on '+metalabel(t.id):''):metalabel(t.id),t.place,tagText(t),when(t.updated)].filter(Boolean).join(' · ');
     return '<button type="button" data-do="'+(picking?'panelPickOne':'open')+'" data-arg="'+esc(t.uuid)+'" data-find="'+esc(words(t))+'" title="'+esc(t.title+' · '+meta)+'" aria-label="'+esc(t.title+' · '+meta)+
       '"'+(picking?' aria-pressed="'+on+'"':' aria-current="'+active+'"')+' class="chat-entry panel-chat '+status+(active&&!picking?' selected':'')+(on?' picked':'')+'">'+
       (picking?'<span class="panelCheck" aria-hidden="true">'+(on?icon('check',12):'')+'</span>':'')+
@@ -53,6 +56,17 @@ const chatPanel=(()=>{
       const g=by(t=>t.place||'No project folder',()=>'');
       for(const x of g)x[2].sort(recent);
       return g.sort((a,b)=>a[0]==='No project folder'?1:b[0]==='No project folder'?-1:b[2][0].updated-a[2][0].updated);
+    }
+    if(sort==='tags'){
+      const m=new Map(),none=[];
+      for(const t of list){
+        if(!t.tags?.length){none.push(t);continue;}
+        for(const tag of t.tags){const k=tag.toLowerCase();if(!m.has(k))m.set(k,['#'+tag,'',[]]);m.get(k)[2].push(t);}
+      }
+      const g=[...m.values()].sort((a,b)=>a[0].localeCompare(b[0],undefined,{sensitivity:'base',numeric:true}));
+      if(none.length)g.push(['No tag','',none]);
+      for(const x of g)x[2].sort(recent);
+      return g;
     }
     const now=Date.now(),start=new Date();start.setHours(0,0,0,0);
     const starred=list.filter(t=>t.starred).sort(recent),rest=list.filter(t=>!t.starred).sort(recent);

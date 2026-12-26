@@ -163,5 +163,15 @@ Code signing through the SignPath Foundation stays a separate track. It ships in
 - **ACP, checked live** (one prompt each in an empty folder, no tools; both sessions deleted): Antigravity 1.6.4 and OpenCode 2.6.5 read a PDF sent as an `embeddedContext` resource block, and both send `session/update` `usage_update` with `used` and `size` (1,048,576 for their models), which Maxwell now shows as the context meter.
 - **Context numbers.** Codex writes `token_count` events with `last_token_usage` and `model_context_window` to its session file; Claude Code reports each message's usage and the model's `contextWindow` in `modelUsage`. A turn's summed usage counts the context once per tool call, so the meter never uses it.
 - **OpenCode usage.** `opencode stats --json` (with `--standalone`, so no background service is left running) gives today's and the week's tokens and cost, shown in Usage.
-- **Still waiting or next:** a context meter for Grok Build, the API assistants and Antigravity's print mode (no window reported); OpenCode steering (`_meta.steering`); a quick-entry window like Claude's.
+- **Still waiting or next:** a context meter for Grok Build, the API assistants and Antigravity's print mode (no window reported); OpenCode steering (`_meta.steering`); a quick-entry window like Claude's (done in 0.91).
+
+## Sixth pass (2026-12-26, for 0.91.0)
+
+The everyday app features 0.90 listed as missing next to the Claude, ChatGPT and Codex apps:
+
+- **Quick entry.** Claude's tray offers Quick Entry, a small box over other apps that starts a chat. Maxwell 0.91 has the same on **Ctrl + Alt + M** and the tray menu: a frameless, always-on-top, sandboxed window with its own preload and a strict content policy; Enter sends to a new chat (or a temporary one), Esc or clicking away hides it.
+- **Status on the tray icon.** Codex marks running work in its tray menu; Maxwell 0.91 also puts a green (working) or amber (needs your approval) dot on the icon itself, drawn at 16 to 32 px so it stays sharp at every display scale.
+- **Bookmarks and tags.** ChatGPT and Claude have projects and starred chats; Maxwell already had stars, projects and archive. 0.91 adds bookmarks on single messages, found across chats with Ctrl + K, and tags on chats with a Tags sort in the Chats panel.
+- **Export as a web page or PDF.** The assistants' apps share or print a conversation; Maxwell 0.91 saves a self-contained HTML page (no script, nothing loaded from outside) or a PDF printed from it, besides Markdown.
+- **Still waiting or next:** a context meter for Grok Build, the API assistants and Antigravity's print mode; OpenCode steering (`_meta.steering`).
 

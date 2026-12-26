@@ -77,7 +77,14 @@ async function createWindow(host, show = true, { hidden = false } = {}) {
   // The tray icon follows the theme, like the window's.
   const desktop = require('./desktop-shell.cjs'), electron = require('electron');
   const trayIcon = () => desktop.trayIconPath(resolveTheme(host.db?.prefs?.theme, electron.nativeTheme.shouldUseDarkColors), { packaged: electron.app.isPackaged, exe: process.execPath });
-  const shell = show ? desktop.createShell({ electron, win, host, icon: trayIcon, send }) : null;
+  // Quick entry (0.91) takes the theme's colours and the assistant a new chat would use.
+  const quickInfo = () => {
+    const prefs = host.db?.prefs || {}, mark = resolveTheme(prefs.theme, electron.nativeTheme.shouldUseDarkColors);
+    const chat = host.db?.threads?.find(t => t.uuid === host.db.active);
+    const dark = !['light', 'sage', 'sand'].includes(mark);
+    return { background: colors[mark], accent: dark ? '#b39aff' : '#6741e5', dark, mark, assistant: require('./core.cjs').labels[chat?.id] || 'Maxwell' };
+  };
+  const shell = show ? desktop.createShell({ electron, win, host, icon: trayIcon, send, quickInfo }) : null;
   if (shell) { const themed = () => shell.apply(); electron.nativeTheme.on('updated', themed); win.on('closed', () => electron.nativeTheme.removeListener('updated', themed)); }
   host.desktop = shell;
   // A frozen window goes in the crash log with how long it was stuck (0.80.1).
@@ -220,6 +227,8 @@ async function createWindow(host, show = true, { hidden = false } = {}) {
         }
         case 'openExternal': await require('electron').shell.openExternal(webLink(data)); break;
         case 'copy': if (typeof data === 'string') clipboard.writeText(data); break;
+        // Export as a web page or PDF (0.91): the window lays the chat out, this saves it.
+        case 'exportDocument': return { value:await require('./export-document.cjs').saveDocument({ electron:require('electron'), win, data }) };
         default: return { value:await host.command(op, data) };
       }
       return {};

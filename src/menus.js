@@ -5,6 +5,7 @@
 // chosen key. ui.js gathers ctx from the clicked element and carries out the key.
 //   ctx.kind  turn     a message or reply (index, part 'question'|'answer'|'stream',
 //                      plus code, link, path and selected when under the pointer)
+//             turn also carries bookmarked (0.91)
 //             chat     a chat in the tabs or the Chats list (uuid, tab, current, starred, running);
 //                      Attach to this chat adds another chat's transcript to the open one
 //             assistant  an assistant in the Assistants list (id)
@@ -49,14 +50,14 @@ const menus=(()=>{
           ...sub('Retry with',pick('retry',env)),
           {key:'compare',label:'Compare assistants on this question',enabled:!env.busy},
           {key:'branch',label:'Branch from here'},sep,
-          {key:'pin',label:'Pin to notes'},{key:'memory:reply',label:'Remember for project'},
+          {key:'bookmark',label:ctx.bookmarked?'Remove bookmark':'Bookmark message'},{key:'pin',label:'Pin to notes'},{key:'memory:reply',label:'Remember for project'},
           {key:'save:reply',label:'Save reply as file…'});
       }
       items.push({key:'speak',label:env.speaking?'Stop reading aloud':'Read aloud'});
     }else if(ctx.part==='question'){
       items.push({key:'copy:message',label:'Copy message'},{key:'edit',label:'Edit and send again'},
         ...sub('Send again to',pick('retry',env)),{key:'compare',label:'Compare assistants on this question',enabled:!env.busy},
-        {key:'prompt:save',label:'Save as a prompt…'});
+        {key:'prompt:save',label:'Save as a prompt…'},{key:'bookmark',label:ctx.bookmarked?'Remove bookmark':'Bookmark message'});
     }
     return items;
   }
@@ -66,8 +67,9 @@ const menus=(()=>{
       ...(ctx.current?[]:[{key:'chat:attach',label:'Attach to this chat'}]),
       {key:'chat:rename',label:'Rename…'},
       {key:'chat:star',label:ctx.starred?'Unstar':'Star'},
+      {key:'chat:tags',label:'Tags…'},
       ...sub('Continue with',pick('continue',env,!!ctx.current)),
-      {key:'chat:export',label:'Export as Markdown…'},
+      {label:'Export',submenu:[{key:'chat:export',label:'Markdown…'},{key:'chat:exportHtml',label:'Web page (HTML)…'},{key:'chat:exportPdf',label:'PDF…'}]},
       ...(ctx.tab?[sep,{key:'chat:close',label:'Close tab',enabled:!ctx.running},{key:'chat:closeOthers',label:'Close other tabs'}]:[]),
       sep,{key:'chat:archive',label:ctx.archived?'Unarchive':'Archive'},{key:'chat:select',label:'Select chats…'},{key:'chat:delete',label:'Delete…',enabled:!ctx.running}
     ];

@@ -101,7 +101,7 @@ test('desktop shell: the tray keeps Maxwell open on close, the shortcut opens a 
   // Right-click: a fresh menu with the chats, New chat, settings and Quit.
   tray.events['right-click']();
   const labels = tray.popped.map(i => i.label || '—');
-  assert.deepEqual(labels, ['Working', 'Fix && ship', '—', 'Recent', 'Open one', '—', 'New chat', 'Open Maxwell', '—', 'Keep running when the window is closed', 'Start with Windows', '—', 'Quit Maxwell']);
+  assert.deepEqual(labels, ['Working', 'Fix && ship', '—', 'Recent', 'Open one', '—', 'Quick entry', 'New chat', 'Open Maxwell', '—', 'Keep running when the window is closed', 'Start with Windows', '—', 'Quit Maxwell']);
   tray.popped.find(i => i.label === 'Fix && ship').click();
   assert.deepEqual(sent.at(-1), ['openChat', { uuid: 'b' }]);
   assert.equal(shown, 1);

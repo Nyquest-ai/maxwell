@@ -53,12 +53,12 @@ Right-click almost anything for what you can do with it. Nothing is sent until y
 
 | Right-click | What you can do |
 |---|---|
-| **A reply** | Copy it as Markdown or plain text, **Quote in message**, **Ask another assistant about this** (the chat switches to that assistant, or a new chat opens with it while this one replies), **Retry with** any assistant (a new branch of the chat with your question ready to send), **Compare assistants on this question**, **Branch from here**, **Pin to notes**, **Remember for project**, **Save reply as file…**, and **Read aloud** with the Windows voice (right-click again to stop). |
+| **A reply** | Copy it as Markdown or plain text, **Quote in message**, **Ask another assistant about this** (the chat switches to that assistant, or a new chat opens with it while this one replies), **Retry with** any assistant (a new branch of the chat with your question ready to send), **Compare assistants on this question**, **Branch from here**, **Bookmark message** (0.91), **Pin to notes**, **Remember for project**, **Save reply as file…**, and **Read aloud** with the Windows voice (right-click again to stop). |
 | **Text you selected in a reply** | Copy, Quote, **Explain with** or **Check with** any assistant, **Search the web**, add it to pinned notes or project memory. |
-| **Your message** | Copy, **Edit and send again**, **Send again to** another assistant, Compare, **Save as a prompt…** (0.89). |
+| **Your message** | Copy, **Edit and send again**, **Send again to** another assistant, Compare, **Save as a prompt…** (0.89), **Bookmark message** (0.91). |
 | **A code block** | Copy, **Save code as file…** (starting in the project folder), **Explain this code**, **Review code with** any assistant. |
 | **A link or a Windows path** | Open the link in Maxwell or your default browser, copy it; show a path in File Explorer or copy it. |
-| **A chat** (tab or Chats list) | Open, **Attach to this chat**, Rename, Star, **Continue with** another assistant, Export, Close tab, **Close other tabs**, **Archive** or **Unarchive**, Select chats, Delete. |
+| **A chat** (tab or Chats list) | Open, **Attach to this chat**, Rename, Star, **Tags…** (0.91), **Continue with** another assistant, **Export** as Markdown, a web page or PDF (0.91), Close tab, **Close other tabs**, **Archive** or **Unarchive**, Select chats, Delete. |
 | **An assistant** (Assistants tab) | New chat with it, Switch this chat to it, its terminal, Assistant options, **What it can do here**, its tools, connection and sign-in, usage. |
 | **An attached file** | Refresh from disk, remove. |
 
@@ -93,17 +93,28 @@ Right-click almost anything for what you can do with it. Nothing is sent until y
 |---|---|
 | **Click** | Opens Maxwell. |
 | **Hover** | Says how many replies are running and approvals waiting. |
-| **Right-click** | Chats that **need you** (an approval), are **working**, are **unread**, and five **recent** ones (click one to open it), then **New chat**, **Open Maxwell**, **Keep running when the window is closed**, **Start with Windows** and **Quit Maxwell**. |
+| **Right-click** | Chats that **need you** (an approval), are **working**, are **unread**, and five **recent** ones (click one to open it), then **Quick entry**, **New chat**, **Open Maxwell**, **Keep running when the window is closed**, **Start with Windows** and **Quit Maxwell**. |
+| **A dot on the icon** (0.91) | **Green** while replies run, **amber** when a chat waits for your approval, none when Maxwell is idle. |
 
 To exit Maxwell, right-click the icon → **Quit Maxwell**, press **Ctrl + Q**, or **Ctrl + K** → *Quit Maxwell*. If a reply is still running, Maxwell asks first. Updates and Windows signing out still close it. To have closing the window quit Maxwell instead, as before 0.90, turn off **Settings → Keep Maxwell running in the notification area when you close the window** (or the same item on the icon's menu).
 
-Also in **Settings**: **Start Maxwell in the notification area when you sign in to Windows** (installed copy only), and **Ctrl + Alt + M opens Maxwell on a new message from any app** (on by default; if another app already uses that shortcut, Settings says so and Maxwell leaves it alone). Right-click Maxwell on the taskbar for **New chat** and **New temporary chat**.
+Also in **Settings**: **Start Maxwell in the notification area when you sign in to Windows** (installed copy only), and **Ctrl + Alt + M works from any app** (on by default; if another app already uses that shortcut, Settings says so and Maxwell leaves it alone). Right-click Maxwell on the taskbar for **New chat** and **New temporary chat**.
+
+**Quick entry (0.91).** Press **Ctrl + Alt + M** in any app, or choose **Quick entry** on the icon's menu, for a small box over whatever you are doing, as in the Claude app. Type, then **Enter** sends it to a new chat with the assistant shown (**Shift + Enter** adds a line); tick **Temporary chat** for a [temporary chat](#find-zoom-and-the-desktop). **Esc** or clicking elsewhere closes it, and **Open Maxwell** opens the full window instead. The chat runs in Maxwell as usual and its reply appears there. Turn off **Settings → It opens Quick entry** to have the shortcut open the Maxwell window on a new message instead, as before 0.91.
 
 **Temporary chats (0.90).** **Ctrl + Shift + N**, **/temp**, **Ctrl + K** → *New temporary chat* or the taskbar's jump list opens a chat that is not listed in Chats, the tray or Ctrl + K, never searched, and deleted as soon as you open another chat or quit Maxwell (a reply still running finishes first). **Keep this chat** on its notice turns it into an ordinary chat. The assistant's own app may still keep its side of the session, as it does for any chat.
 
 **Context meter (0.90).** After a reply, the line under the message box shows how full the assistant's own context is, such as *Context 19% · 48k of 258k*, when the assistant reports it: Codex (from its session file, as the Codex app shows), Claude Code, and Antigravity and OpenCode over ACP. It turns amber from 60% and red from 85%; when it is nearly full, start a new chat or use **Summarize earlier turns** in Ctrl + K. Other assistants show no meter.
 
 **Keyboard shortcuts.** **Ctrl + /** lists them all.
+
+### Bookmarks, tags and export
+
+**Bookmarks (0.91).** Click the bookmark button under a reply, or right-click a message or reply → **Bookmark message**, to mark it. A bookmarked reply says *Bookmarked* beside the assistant's name. **Ctrl + K** finds every bookmark across your chats under *Bookmarks* (type *bookmark* or words from the message); choosing one opens its chat at that message. Click the button again, or right-click → **Remove bookmark**, to clear it. Bookmarks work while a reply is still running.
+
+**Tags (0.91).** Right-click a chat → **Tags…**, the title menu → **Tags**, or **Ctrl + K** → *Tags for this chat*. Type tags separated by commas (up to 10, each up to 30 characters; a leading # is dropped) or click one you already use, then **Save tags**. Tags show as *#tag* on the chat in the Chats panel; type *#tag* in its filter to find them, or choose the **Tags** sort to group chats by tag (a chat with two tags is under both, then *No tag*). Temporary chats have no tags.
+
+**Export (0.91).** Right-click a chat → **Export** → **Markdown…**, **Web page (HTML)…** or **PDF…**, or use the title menu or **Ctrl + K**. The web page is one self-contained file with the replies' formatting, code blocks and tables, which opens in any browser without running any script or loading anything from the internet. The PDF is printed from that page on Letter paper. Both include pinned notes, tags, bookmarks and file snapshots. Only https links are kept as links.
 
 ### Spelling and Rewrite selection
 
@@ -402,6 +413,6 @@ Since 0.75, **Run** does a check for real on this PC and records the result, mar
 
 ## Storage and privacy
 
-The Windows app and chat history are local. Hosted providers process submitted content remotely. Review notes, imports and snapshots for secrets before sharing. The Windows-encrypted profile is `%APPDATA%\Maxwell\relay-v1.bin`. It holds shared chats, settings, keys and recent usage events. Each launch keeps the three previous copies beside it as `relay-v1.bin.bak1` to `.bak3`. If the profile is unreadable or missing, Maxwell opens the newest readable copy, tells you, and keeps the unreadable file as `relay-v1.bin.damaged-…`. Backups contain the same chats and keys, so delete them too when removing a profile. Website partitions, vendor CLIs, downloaded files and provider histories follow their own storage rules. Markdown exports include notes and snapshots. Exports and clipboard copies are plain text. Deleting a Maxwell chat leaves independent usage records and any provider-side records untouched.
+The Windows app and chat history are local. Hosted providers process submitted content remotely. Review notes, imports and snapshots for secrets before sharing. The Windows-encrypted profile is `%APPDATA%\Maxwell\relay-v1.bin`. It holds shared chats, settings, keys and recent usage events. Each launch keeps the three previous copies beside it as `relay-v1.bin.bak1` to `.bak3`. If the profile is unreadable or missing, Maxwell opens the newest readable copy, tells you, and keeps the unreadable file as `relay-v1.bin.damaged-…`. Backups contain the same chats and keys, so delete them too when removing a profile. Website partitions, vendor CLIs, downloaded files and provider histories follow their own storage rules. Exports (Markdown, web page and PDF) include notes and snapshots. Markdown exports and clipboard copies are plain text; web page and PDF exports keep the replies' formatting and contain no script. Deleting a Maxwell chat leaves independent usage records and any provider-side records untouched.
 
 Since 0.76, the profile and each chat file are encrypted with a random 256-bit profile key (AES-256-GCM), kept in `profile.key` (and a copy, `profile.key.bak`) and protected by Windows for your account, as the profile itself was before. The first start of 0.76 converts the existing files and first copies each original, unchanged, into `%APPDATA%\Maxwell\Profile before 0.76`. Older versions of Maxwell cannot read the converted profile. To go back to 0.75 or earlier, close Maxwell, copy the contents of `Profile before 0.76` back into `%APPDATA%\Maxwell` (replacing the files there), then install the older version. Chats and settings changed after updating to 0.76 are not in those copies. Never delete `profile.key` and `profile.key.bak` together: without them the profile cannot be opened.

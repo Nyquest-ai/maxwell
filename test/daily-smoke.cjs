@@ -1,6 +1,7 @@
 'use strict';
 // Desktop exercise for 0.89: saved prompts and the / menu, @ project files, find in
-// chat (Ctrl + F and /find), and archiving chats. No provider requests.
+// chat (Ctrl + F and /find), and archiving chats; 0.90 temporary chats, the context
+// meter and Ctrl + /; 0.91 bookmarks, tags, export and Quick entry. Fake replies only.
 const { app, safeStorage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -176,7 +177,53 @@ async function smoke() {
   assert.match(await run('document.querySelector(".shortcutSheet").textContent'),/Ctrl \+ QQuit Maxwell/);
   await click('dismiss');
   console.log('PASS · Ctrl + / lists the keyboard shortcuts');
-  assert.equal(prompts.length,1,'nothing else was sent');
+
+  // 0.91: bookmark a reply, find it with Ctrl+K from another chat; tag the chat; export it as a web page and PDF.
+  await run('invoke("open",'+JSON.stringify(first)+')');
+  await until('state.chat.uuid==='+JSON.stringify(first)+'&&document.querySelector("[data-do=bookmarkTurn]")');
+  await click('bookmarkTurn','0');
+  await until('state.chat.turns[0].bookmarked&&document.querySelector("#turn-0.bookmarked .bookmarkMark")&&state.bookmarks.length===1');
+  await shot('bookmark');
+  await run('invoke("new")');
+  await until('state.chat.uuid!=='+JSON.stringify(first));
+  await run('invoke("palette")');
+  await until('document.querySelector("#palette")');
+  await run('(()=>{const i=document.querySelector("#palette");i.value="bookmark zebra";i.dispatchEvent(new Event("input"));})()');
+  await until('[...document.querySelectorAll(".palRow")].some(r=>r.textContent.includes("Bookmarks"))');
+  await shot('bookmark-palette');
+  await run('[...document.querySelectorAll(".palRow")].find(r=>r.textContent.includes("Bookmarks")).click()');
+  await until('state.chat.uuid==='+JSON.stringify(first)+'&&!document.querySelector("#palette")');
+  console.log('PASS · a bookmarked reply shows its mark and Ctrl + K finds it from another chat');
+  await run('invoke("tags")');
+  await until('document.querySelector("#tagsText")');
+  await run('document.querySelector("#tagsText").value="#Work, zebra"');
+  await click('tagsSave');
+  await until('state.list.find(t=>t.uuid==='+JSON.stringify(first)+').tags?.join()==="Work,zebra"');
+  await run('chatPanel.act("panelSort","tags").then(()=>draw(state,false))');
+  await until('document.querySelector("#panelChats .panelGroup[data-group=\\"#Work\\"] .panel-chat")');
+  await shot('tags');
+  await run('chatPanel.act("panelSort","recent").then(()=>draw(state,false))');
+  console.log('PASS · tags show in the Chats panel and its Tags sort groups by them');
+  const { dialog } = require('electron');
+  const saved = [];
+  dialog.showSaveDialog = async (_w, o) => { const file = path.join(work, o.defaultPath); saved.push(file); return { canceled: false, filePath: file }; };
+  await run('invoke("exportHtml")');
+  await until('document.querySelector("#toast")?.textContent.includes("Web page saved")');
+  const page = fs.readFileSync(saved[0], 'utf8');
+  assert.match(page, /<strong>|zebra parser is fixed/);
+  assert.ok(!/<script/i.test(page));
+  await run('invoke("exportPdf")');
+  await until('document.querySelector("#toast")?.textContent.includes("PDF saved")');
+  assert.equal(fs.readFileSync(saved[1]).subarray(0, 5).toString(), '%PDF-');
+  assert.ok(fs.statSync(saved[1]).size > 2000);
+  console.log('PASS · a chat exports as a web page and a PDF');
+  // 0.91: what Quick entry sends goes to a new chat and is sent there.
+  const before=await run('state.chat.uuid');
+  web.send('event','quickAsk',{text:'Quick question from another app',temporary:true});
+  await until('state.chat.uuid!=='+JSON.stringify(before)+'&&state.chat.temporary&&state.chat.turns.length===1&&!state.running');
+  assert.equal(await run('state.chat.turns[0].question'),'Quick question from another app');
+  console.log('PASS · Quick entry text is sent in a new (temporary) chat');
+  assert.equal(prompts.length,2,'nothing else was sent');
   assert.deepEqual(errors,[]);
   console.log('PASS · no renderer errors');
   win.close();

@@ -257,7 +257,7 @@ function restore(db) {
   if (db.prefs.lastVersion !== undefined && !/^\d+\.\d+\.\d+$/.test(db.prefs.lastVersion)) delete db.prefs.lastVersion;
   // The desktop (0.89, 0.90). 0.89's opt-in trayMode gave way to closing to the tray by default.
   delete db.prefs.trayMode;
-  for (const key of ['closeToTray', 'startWithWindows', 'quickKey', 'trayTipShown']) if (db.prefs[key] !== undefined && typeof db.prefs[key] !== 'boolean') delete db.prefs[key];
+  for (const key of ['closeToTray', 'startWithWindows', 'quickKey', 'quickEntry', 'trayTipShown']) if (db.prefs[key] !== undefined && typeof db.prefs[key] !== 'boolean') delete db.prefs[key];
   if (db.prefs.zoom !== undefined && !(Number.isFinite(db.prefs.zoom) && db.prefs.zoom >= 0.5 && db.prefs.zoom <= 2)) delete db.prefs.zoom;
   if (db.prefs.swarm !== undefined) { try { db.prefs.swarm = checkSwarmPrefs(db.prefs.swarm); } catch { delete db.prefs.swarm; } }
   for (const c of db.threads) {
@@ -276,6 +276,8 @@ function restore(db) {
   for (const t of db.threads) delete t.temporary;
   if (!db.threads.length) db.threads.push(thread());
   if (!db.threads.some(t => t.uuid === db.active)) db.active = db.threads[0].uuid;
+  // Bookmarks and tags (0.91).
+  require('./marks.cjs').restore(db);
   // Archived chats (0.89) stay out of the chat list until unarchived.
   for (const c of db.threads) if (c.archived !== undefined && c.archived !== true) delete c.archived;
   // Saved prompts (0.89), inserted with /name.

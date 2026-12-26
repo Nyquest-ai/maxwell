@@ -56,7 +56,7 @@ function trayTooltip(chats) {
 }
 // The right-click menu as plain data: { label, chat | action, … }. Menu labels treat
 // & as a mnemonic, so it is doubled in chat titles.
-function trayMenu(chats, { quickKey = true, startWithWindows = false, closeToTray = true, packaged = false } = {}) {
+function trayMenu(chats, { quickKey = true, quickEntry = true, startWithWindows = false, closeToTray = true, packaged = false } = {}) {
   const label = t => t.title.replace(/&/g, '&&');
   const recent = chats.slice().sort((a, b) => b.updated - a.updated);
   const sections = [
@@ -73,7 +73,8 @@ function trayMenu(chats, { quickKey = true, startWithWindows = false, closeToTra
     for (const c of list.slice(0, 8)) items.push({ label: label(c), chat: c.uuid });
     items.push({ type: 'separator' });
   }
-  items.push({ label: 'New chat', action: 'new', ...(quickKey && { accelerator: 'Ctrl+Alt+M' }) },
+  items.push({ label: 'Quick entry', action: 'quick', ...(quickKey && quickEntry && { accelerator: 'Ctrl+Alt+M' }) },
+    { label: 'New chat', action: 'new', ...(quickKey && !quickEntry && { accelerator: 'Ctrl+Alt+M' }) },
     { label: 'Open Maxwell', action: 'open' },
     { type: 'separator' },
     { label: 'Keep running when the window is closed', type: 'checkbox', checked: closeToTray, action: 'closeToTray' },
@@ -89,9 +90,11 @@ function trayIconPath(mode, { packaged, exe, src = __dirname } = {}) {
   return candidates.find(file => fs.existsSync(file)) || candidates.at(-1);
 }
 
-function createShell({ electron, win, host, icon, send }) {
+function createShell({ electron, win, host, icon, send, quickInfo }) {
   const { app, Tray, Menu, globalShortcut, nativeImage } = electron;
-  let tray = null, quitting = false, shortcut = '', iconFile = '', tip = '', poll = null;
+  let tray = null, quitting = false, shortcut = '', iconFile = '', tip = '', poll = null, baseIcon = '', status = '';
+  // Status dots (0.91): amber when a chat needs you, green while replies run.
+  const badges = require('./tray-badge.cjs').createBadges({ nativeImage, dir: path.join(host.dir || require('node:os').tmpdir(), 'tray') });
   const prefs = () => host.db?.prefs || {};
   const show = () => {
     if (win.isDestroyed()) return;
@@ -101,6 +104,11 @@ function createShell({ electron, win, host, icon, send }) {
   };
   // Quitting for real: Quit Maxwell, the updater's app.quit() or Windows signing out.
   // If the close is then refused (Keep working), Maxwell goes back to hiding on close.
+  // Quick entry (0.91): a small box from any app, like the Claude app's. Made on first use.
+  let quick = null;
+  const quickEntry = () => quick || (quick = require('./quick-entry.cjs').createQuickEntry({ electron, info: quickInfo,
+    submit: message => { show(); send('quickAsk', message); }, openMain: show }));
+  const quickKeyAction = () => { if (prefs().quickEntry !== false && quickInfo) quickEntry().toggle(); else { show(); send('quickAsk'); } };
   const markQuitting = () => { quitting = true; setTimeout(() => { if (!win.isDestroyed()) quitting = false; }, 1500); };
   const quit = () => { markQuitting(); if (!win.isDestroyed()) win.close(); };
   app.on?.('before-quit', markQuitting);
@@ -111,18 +119,24 @@ function createShell({ electron, win, host, icon, send }) {
     if (item.chat) { show(); send('openChat', { uuid: item.chat }); return; }
     if (item.action === 'open') show();
     else if (item.action === 'new') { show(); send('quickAsk'); }
+    else if (item.action === 'quick') quickEntry().show();
     else if (item.action === 'quit') quit();
     else if (item.action === 'closeToTray') setPref('closeToTray', !closesToTray(prefs()));
     else if (item.action === 'startWithWindows') setPref('startWithWindows', prefs().startWithWindows !== true);
   }
   function menu() {
-    const items = trayMenu(trayChats(host), { quickKey: !!shortcut, startWithWindows: prefs().startWithWindows === true, closeToTray: closesToTray(prefs()), packaged: !!app.isPackaged });
+    const items = trayMenu(trayChats(host), { quickKey: !!shortcut, quickEntry: prefs().quickEntry !== false && !!quickInfo, startWithWindows: prefs().startWithWindows === true, closeToTray: closesToTray(prefs()), packaged: !!app.isPackaged });
     return Menu.buildFromTemplate(items.map(({ chat, action, ...item }) => ({ ...item, ...((chat || action) && { click: () => run({ chat, action }) }), ...(item.accelerator && { registerAccelerator: false }) })));
   }
   function refreshTip() {
     if (!tray) return;
-    const next = trayTooltip(trayChats(host));
+    const chats = trayChats(host), next = trayTooltip(chats), state = require('./tray-badge.cjs').trayState(chats);
     if (next !== tip) { tip = next; tray.setToolTip(next); }
+    if (state !== status) { status = state; showIcon(); }
+  }
+  function showIcon() {
+    const file = badges(baseIcon, status);
+    if (tray && file !== iconFile) { tray.setImage(image(file)); iconFile = file; }
   }
   function setTray(on, file) {
     if (on && !tray) {
@@ -130,7 +144,7 @@ function createShell({ electron, win, host, icon, send }) {
       const installed = app.isPackaged && /[\\/]Programs[\\/]Maxwell[\\/]Maxwell\.exe$/i.test(process.execPath || '');
       try { tray = installed ? new Tray(image(file), TRAY_GUID) : new Tray(image(file)); }
       catch { tray = new Tray(image(file)); }
-      iconFile = file; tip = '';
+      iconFile = file; baseIcon = file; tip = ''; status = '';
       refreshTip();
       tray.on('click', show);
       tray.on('double-click', show);
@@ -138,12 +152,12 @@ function createShell({ electron, win, host, icon, send }) {
       tray.on('right-click', () => tray?.popUpContextMenu(menu()));
       poll = setInterval(refreshTip, 2000);
       poll.unref?.();
-    } else if (on && tray && file !== iconFile) { tray.setImage(image(file)); iconFile = file; }
-    else if (!on && tray) { clearInterval(poll); poll = null; tray.destroy(); tray = null; iconFile = ''; }
+    } else if (on && tray && file !== baseIcon) { baseIcon = file; showIcon(); }
+    else if (!on && tray) { clearInterval(poll); poll = null; tray.destroy(); tray = null; iconFile = ''; baseIcon = ''; }
   }
   function setShortcut(on) {
     if (on && !shortcut) {
-      try { if (globalShortcut.register(QUICK_KEY, () => { show(); send('quickAsk'); })) shortcut = QUICK_KEY; } catch {}
+      try { if (globalShortcut.register(QUICK_KEY, quickKeyAction)) shortcut = QUICK_KEY; } catch {}
     } else if (!on && shortcut) { globalShortcut.unregister(shortcut); shortcut = ''; }
   }
   function apply(p = prefs()) {
@@ -194,9 +208,9 @@ function createShell({ electron, win, host, icon, send }) {
     return true;
   }
   if (app.isPackaged && process.platform === 'win32') { try { app.setUserTasks?.(jumpTasks(process.execPath)); } catch {} }
-  win.on('closed', () => { setTray(false); setShortcut(false); app.removeListener?.('before-quit', markQuitting); });
+  win.on('closed', () => { quick?.destroy(); quick = null; setTray(false); setShortcut(false); app.removeListener?.('before-quit', markQuitting); });
   apply();
-  return { apply, show, hide, quit, zoom, keepOpen, menu, launch, get quitting() { return quitting; } };
+  return { apply, show, hide, quit, zoom, keepOpen, menu, launch, quickEntry, get quitting() { return quitting; } };
 }
 
 module.exports = { QUICK_KEY, ZOOMS, HIDDEN_ARG, TRAY_GUID, JUMP, jumpAction, jumpTasks, stepZoom, closesToTray, needsTray, startHidden, trayChats, trayTooltip, trayMenu, trayIconPath, createShell };

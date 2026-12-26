@@ -616,7 +616,7 @@ function turnKey(c,t,n,prevId) {
   const hasSwarm=!!(t.swarm&&state.swarms?.some(r=>r.uuid===t.swarm));
   return [c.uuid,n,t.at||0,t.id,prevId||'',t.manual?1:0,(t.question||'').length,(t.answer||'').length,
     t.model||'',t.effort||'',t.tool||'',t.skill||'',t.mcp?.length||0,t.verification?1:0,
-    hasSwarm?t.swarm:'',t.asset?.hash||t.asset?.kind||'',t.activity?1:0,t.images?.length||0,t.checkpoint?.after||'',c.folder?1:0].join('|');
+    hasSwarm?t.swarm:'',t.asset?.hash||t.asset?.kind||'',t.activity?1:0,t.images?.length||0,t.checkpoint?.after||'',c.folder?1:0,t.bookmarked?1:0].join('|');
 }
 // Counts and edited project files recorded from the agent's own event stream.
 function activityTrace(a) {
@@ -805,9 +805,9 @@ async function revertDiff(arg){
 }
 function renderTurnHtml(c,t,n,prevId) {
   return `${n&&prevId!==t.id?'<div class="bridge">'+icon('hand',15)+' Continued with '+metalabel(t.id)+'</div>':''}
-    <article id="turn-${n}"><div class="question">${esc(t.question)}</div>
+    <article id="turn-${n}"${t.bookmarked?' class="bookmarked"':''}><div class="question">${esc(t.question)}</div>
     ${t.images?.length?'<div class="extTrace">'+icon('image',15)+esc(t.images.map(i=>i.name).join(' · '))+'</div>':''}
-    <div class="speaker">${logo(t.id,24)}<b>${metalabel(t.id)}</b>${t.manual?'Pasted reply':''} <span class="ell">${esc(t.model||'')}${t.effort?' · '+esc(levelName(t.effort))+' effort':''}${t.tool?' · '+esc(apiInfo(t.id,t.tool)?.title):''}</span><small>${t.at?shortTime(t.at):''}</small></div>
+    <div class="speaker">${logo(t.id,24)}<b>${metalabel(t.id)}</b>${t.manual?'Pasted reply':''} <span class="ell">${esc(t.model||'')}${t.effort?' · '+esc(levelName(t.effort))+' effort':''}${t.tool?' · '+esc(apiInfo(t.id,t.tool)?.title):''}</span>${t.bookmarked?'<span class="bookmarkMark" title="Bookmarked · find it with Ctrl+K">'+icon('bookmark',14)+'Bookmarked</span>':''}<small>${t.at?shortTime(t.at):''}</small></div>
     ${t.switchedFrom?'<div class="extTrace">'+icon('hand',15)+esc('Continued on '+metalabel(t.id)+' because '+metalabel(t.switchedFrom.id)+' reached a limit')+'</div>':''}
     ${t.skill?'<div class="extTrace">'+icon('book',15)+esc(t.skill)+'</div>':''}
     ${t.verification?'<div class="extTrace">'+icon(t.verification.proof&&t.verification.skill?'check':'info',15)+
@@ -815,7 +815,7 @@ function renderTurnHtml(c,t,n,prevId) {
     ${t.mcp?.length?'<div class="extTrace">'+icon('plug',15)+esc(t.mcp.map(x=>x.title).join(' · '))+'</div>':''}
     ${changesButton(t.checkpoint,n)}${checkChip(t,n)}${activityTrace(t.activity)}
     ${t.reasoning?'<details class="extHint reasoning"><summary>Reasoning summary</summary><div class="paper">'+rich(t.reasoning)+'</div></details>':''}
-    <div class="answer">${t.asset?.web?inlineGemini(t.asset,c.uuid,n):rich(t.answer||'')}</div><div class="actions">${mini('copyReply','copy','Copy reply',n)+mini('pinReply','pin','Add reply to pinned notes',n)+(c.folder?mini('rememberReply','book','Remember for this project · select part of the reply first to keep just that',n):'')+mini('branch','branch','Branch chat from this reply',n)+mini('retry','edit','Edit request in a new branch',n)+
+    <div class="answer">${t.asset?.web?inlineGemini(t.asset,c.uuid,n):rich(t.answer||'')}</div><div class="actions">${mini('copyReply','copy','Copy reply',n)+mini('pinReply','pin','Add reply to pinned notes',n)+mini('bookmarkTurn','bookmark',t.bookmarked?'Remove bookmark':'Bookmark this message · find it again with Ctrl+K',n)+(c.folder?mini('rememberReply','book','Remember for this project · select part of the reply first to keep just that',n):'')+mini('branch','branch','Branch chat from this reply',n)+mini('retry','edit','Edit request in a new branch',n)+
       (t.swarm&&state.swarms.some(r=>r.uuid===t.swarm)?btn('swarmView','swarm','View tasks','link','',t.swarm):'')+
       localLinks((t.answer||'')+'\n'+(t.check?.output||'')).map(u=>btn('previewOpen','eye','Preview '+esc(linkHost(u)),'link','Open '+u+' in a Maxwell preview window',u)).join('')+
       (t.asset?btn('mediaPreview','eye',t.asset.synced?'Preview synced film':'Preview '+t.asset.kind,'link','',n)+btn('mediaReveal','folder','Show file','link','',n):'')+
@@ -1149,7 +1149,8 @@ function preferences() {
     <label class="toggle"><input id="notifications" type="checkbox" ${p.notifications!==false?'checked':''}> Show a Windows notification when a reply finishes or needs approval while you are elsewhere</label>
     <label class="toggle"><input id="closeToTray" type="checkbox" ${p.closeToTray!==false?'checked':''}> Keep Maxwell running in the notification area when you close the window</label>
     <label class="toggle"><input id="startWithWindows" type="checkbox" ${p.startWithWindows===true?'checked':''}> Start Maxwell in the notification area when you sign in to Windows</label>
-    <label class="toggle"><input id="quickKey" type="checkbox" ${p.quickKey!==false?'checked':''}> Ctrl + Alt + M opens Maxwell on a new message from any app</label>
+    <label class="toggle"><input id="quickKey" type="checkbox" ${p.quickKey!==false?'checked':''}> Ctrl + Alt + M works from any app</label>
+    <label class="toggle"><input id="quickEntry" type="checkbox" ${p.quickEntry!==false?'checked':''}> It opens Quick entry, a small box that sends to a new chat (off: it opens the Maxwell window)</label>
     <p id="desktopNote">Like the Claude and Codex apps, closing the window leaves Maxwell running in the notification area, so replies, schedules and Telegram carry on. Click the Maxwell icon there to open it again. To exit, right-click the icon → Quit Maxwell, or press Ctrl + Q. With this off, closing the window quits. Zoom is <span id="zoomNow">${Math.round((p.zoom||1)*100)}%</span>: Ctrl + plus, Ctrl + minus, Ctrl + 0 to reset, or Ctrl + mouse wheel.</p>
     <label class="toggle"><input id="checkpoints" type="checkbox" ${p.checkpoints!==false?'checked':''}> Save an undo snapshot before agents edit a project</label>
     <label class="toggle"><input id="toolBridge" type="checkbox" ${p.toolBridge!==false?'checked':''}> Give Codex and Claude Code reviewed tools directly (up to 50 calls per reply, no restarts)</label>
@@ -1168,7 +1169,7 @@ const SHORTCUTS=[
   ['Chats',[['Ctrl + N','New chat'],['Ctrl + Shift + N','New temporary chat'],['Ctrl + Tab · Ctrl + Shift + Tab','Next or previous tab'],['Ctrl + 1 … 9','Go to a tab'],['Ctrl + W','Close the tab'],['Ctrl + F','Find in this chat'],['Ctrl + K','Search chats and run commands']]],
   ['Message box',[['Enter · Shift + Enter','Send · new line'],['/','Saved prompts and commands'],['@','Attach a project file'],['Ctrl + Shift + Space','Voice input']]],
   ['Open',[['Ctrl + P','Projects'],['Ctrl + O','Files'],['Ctrl + G','Swarm'],['Ctrl + J','Tool library'],['Ctrl + Shift + M','Plugins & MCP'],['Ctrl + Shift + B','Browser'],['Ctrl + `','PowerShell'],['Ctrl + /','This list']]],
-  ['Window',[['Ctrl + plus · Ctrl + minus · Ctrl + 0','Zoom in, out, reset'],['Ctrl + Alt + M','Open Maxwell on a new message, from any app'],['Ctrl + Q','Quit Maxwell']]]];
+  ['Window',[['Ctrl + plus · Ctrl + minus · Ctrl + 0','Zoom in, out, reset'],['Ctrl + Alt + M','Quick entry: ask from any app (or open Maxwell on a new message)'],['Ctrl + Q','Quit Maxwell']]]];
 function shortcutsSheet(){
   modal('Keyboard shortcuts','<div class="shortcutSheet">'+SHORTCUTS.map(([group,rows])=>'<section><h3>'+esc(group)+'</h3><dl>'+rows.map(([k,v])=>'<dt>'+k.split(' · ').map(x=>'<kbd>'+esc(x)+'</kbd>').join(' ')+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl></section>').join('')+'</div>',btn('dismiss','','Done','primary'),true);
 }
@@ -1408,7 +1409,7 @@ async function act(op,arg='') {
   const appWide=['palette','paletteGo','prefs','savePrefs','themes','saveTheme','sampleTheme','updates','updateCheck','updateSave','updateDownload','updateFolder','updateInstall','updateNow','whatsNew',
     'dismissUpdated','telegram','telegramFind','telegramPick','telegramTest','telegramSave','inbox','inboxRead','usage','spending','spendSave',
     'diagnostics','copyDiagnostics','clearDiagnostics','oldProfileRemove','oldProfileRemoveNow','liveChecks','liveCheck','liveChecksCopy','liveCheckRun','liveChecksAll','gather','gatherScan','gatherGo','gatherImports','gatherShortcuts','gatherShortcutsNow','gatherRestore','gatherCleanAll','gatherCleanNone','gatherClean','gatherCleanBack','gatherCleanupNow','panelTab','panelSort','panelFold','panelPick','panelPickOne','panelPickGroup','panelPickAll','panelPickNone','panelDelete','panelDeleteNow','panelArchive','showChats','maxwellFolder','maxwellShared','sharedReview','sharedUse','sharedOff','guide','schedules','scheduleNew','scheduleEdit','scheduleSave','scheduleOpen','scheduleDelete',
-    'scheduleDeleteConfirm','copyReply','search','match','chatList','menu','export','connect','previewOpen','previewReload','previewShot','voice','voiceModelRemove','ocrLanguagesRemove','memory','rememberReply','saveMemory','prompts','promptNew','promptEdit','promptSave','promptDelete','promptFrom','promptUse','archiveChat','unarchiveChat','find','zoomIn','zoomOut','zoomReset','keepChat','shortcuts'];
+    'scheduleDeleteConfirm','copyReply','search','match','chatList','menu','export','connect','previewOpen','previewReload','previewShot','voice','voiceModelRemove','ocrLanguagesRemove','memory','rememberReply','saveMemory','prompts','promptNew','promptEdit','promptSave','promptDelete','promptFrom','promptUse','archiveChat','unarchiveChat','find','zoomIn','zoomOut','zoomReset','keepChat','shortcuts','bookmarkTurn','tags','tagAdd','tagsSave','exportHtml','exportPdf'];
   if(sending||preparing)throw Error('Wait a moment while the message is sent.');
   if(swarmHere()&&[...waits,'send','confirm','queueSend','interrupt','retry'].includes(op))throw Error('This chat is running a swarm. Open another chat to keep working, or stop the swarm.');
   if(state.running&&parallel&&waits.includes(op))throw Error('Finish or stop this reply first. Use Stop & send to change direction.');
@@ -1531,7 +1532,7 @@ async function act(op,arg='') {
       break;
     case 'menu':
       modal('Chat actions',`<div class="fields"><label>Chat title<input id="title" autofocus value="${esc(c.title)}" maxlength="120"></label><div class="row">
-        ${btn('star','star',c.starred?'Unstar':'Star','outline')+btn('export','export','Export Markdown','outline')+btn('delete','trash','Delete','danger')}</div><p>Exports include chat text, notes and file snapshots in plain text.</p></div>`,btn('rename','check','Save title','primary'));
+        ${btn('star','star',c.starred?'Unstar':'Star','outline')+btn('tags','tag','Tags','outline')+btn('delete','trash','Delete','danger')}</div><div class="row">${btn('export','export','Markdown','outline')+btn('exportHtml','export','Web page','outline')+btn('exportPdf','export','PDF','outline')}</div><p>Exports include the chat text, pinned notes and file snapshots. Markdown is plain text; the web page and PDF keep formatting.</p></div>`,btn('rename','check','Save title','primary'));
       break;
     case 'star': return change('star');
     case 'rename': return change('rename',{text:$('#title').value});
@@ -1550,7 +1551,7 @@ async function act(op,arg='') {
     }
     case 'compactChat': return compactChat(arg);
     case 'compactClear': await change('compactClear',{uuid:arg}); return say('Summary removed. Handoffs send excerpts again.');
-    case 'savePrefs': return change('prefs',{threshold:Number($('#threshold').value),theme:$('#theme').value,contextCap:Number($('#contextCap').value),readLogs:$('#logs').checked,autoQuota:$('#autoQuota').checked,autoWebMedia:$('#autoWebMedia').checked,reviewCommands:$('#reviewCommands').checked,nativeSessions:$('#nativeSessions').checked,checkpoints:$('#checkpoints').checked,toolBridge:$('#toolBridge').checked,linkTarget:$('#linkTarget').value,notifications:$('#notifications').checked,apiProjectTools:$('#apiProjectTools').checked,showReasoning:$('#showReasoning').checked,pdfDocuments:$('#pdfDocuments').checked,spellcheck:$('#spellcheck').checked,closeToTray:$('#closeToTray').checked,startWithWindows:$('#startWithWindows').checked,quickKey:$('#quickKey').checked,voiceEngine:$('#voiceEngine').value,...($('#ocrLanguage')?.dataset.loaded&&{ocrLanguage:$('#ocrLanguage').value}),localContext:Number($('#localContext').value),fallback:[...new Set([0,1,2].map(i=>$('#fallback'+i).value).filter(Boolean))]});
+    case 'savePrefs': return change('prefs',{threshold:Number($('#threshold').value),theme:$('#theme').value,contextCap:Number($('#contextCap').value),readLogs:$('#logs').checked,autoQuota:$('#autoQuota').checked,autoWebMedia:$('#autoWebMedia').checked,reviewCommands:$('#reviewCommands').checked,nativeSessions:$('#nativeSessions').checked,checkpoints:$('#checkpoints').checked,toolBridge:$('#toolBridge').checked,linkTarget:$('#linkTarget').value,notifications:$('#notifications').checked,apiProjectTools:$('#apiProjectTools').checked,showReasoning:$('#showReasoning').checked,pdfDocuments:$('#pdfDocuments').checked,spellcheck:$('#spellcheck').checked,closeToTray:$('#closeToTray').checked,startWithWindows:$('#startWithWindows').checked,quickKey:$('#quickKey').checked,quickEntry:$('#quickEntry').checked,voiceEngine:$('#voiceEngine').value,...($('#ocrLanguage')?.dataset.loaded&&{ocrLanguage:$('#ocrLanguage').value}),localContext:Number($('#localContext').value),fallback:[...new Set([0,1,2].map(i=>$('#fallback'+i).value).filter(Boolean))]});
     case 'usage': return usage();
     case 'spending': return spendUI.panel();
     case 'worktree': return branchUI.open();
@@ -1762,6 +1763,12 @@ async function act(op,arg='') {
       $('#findImport').oninput();break;
     case 'acceptImport':return change('import',{index:Number(arg)},true);
     case 'export':if(await call('export')){closeDialog();say('Markdown saved');}break;
+    // Bookmarks, tags and HTML/PDF export (0.91).
+    case 'bookmarkTurn':return toggleBookmark(Number(arg));
+    case 'tags':return tagsDialog(arg||c.uuid);
+    case 'tagAdd':{const i=$('#tagsText');if(!i)return;i.value=(i.value.trim()?i.value.replace(/[,\s]*$/,', '):'')+arg;i.focus();return;}
+    case 'tagsSave':{const i=$('#tagsText');if(!i)return;await change('tags',{uuid:arg||i.dataset.uuid,tags:i.value.split(/[,\n]/).slice(0,50)});return say('Tags saved');}
+    case 'exportHtml':case 'exportPdf':return exportAs(op==='exportPdf'?'pdf':'html',arg||undefined);
     case 'terminal':
       if(!state.connections[id].available)return setup(id);
       return window.openTerminal(id);
@@ -1815,7 +1822,7 @@ function menuTarget(target){
     if(part!=='stream'&&!t)return null;
     // A selection must be inside this message to count.
     const inside=selected&&sel.rangeCount&&block.contains(sel.getRangeAt(0).commonAncestorContainer)?selected:'';
-    return {kind:'turn',index,part,code,link:href,path,selected:inside,
+    return {kind:'turn',index,part,code,link:href,path,selected:inside,bookmarked:!!t?.bookmarked,
       reply:reply||block.innerText,plain:block.innerText,question:t?.question||''};
   }
   if(selected)return null;
@@ -1886,6 +1893,7 @@ async function menuDo(key,ctx){
     case 'compare':return compareUI.open(ctx.question);
     case 'branch':return invoke('branch',String(ctx.index));
     case 'pin':return notes(ctx.reply);
+    case 'bookmark':return toggleBookmark(ctx.index);
     case 'speak':return readAloud(ctx.reply);
     case 'continue':if(!await openFirst())return;return invoke('switch',arg);
     case 'chat':
@@ -1900,6 +1908,8 @@ async function menuDo(key,ctx){
       }
       if(arg==='select'){await chatPanel.act('panelPick',ctx.uuid);return act('showChats');}
       if(arg==='archive')return act(ctx.archived?'unarchiveChat':'archiveChat',ctx.uuid);
+      if(arg==='tags')return tagsDialog(ctx.uuid);
+      if(arg==='exportHtml'||arg==='exportPdf')return exportAs(arg==='exportPdf'?'pdf':'html',ctx.uuid);
       if(!await openFirst())return;
       return invoke({rename:'menu',star:'star',export:'export',delete:'delete'}[arg]);
     case 'agent':{
@@ -1916,6 +1926,47 @@ async function menuDo(key,ctx){
     }
     case 'file':return invoke(arg==='refresh'?'refreshSnapshot':'detach',ctx.uuid);
   }
+}
+// Bookmarks and tags (0.91).
+async function toggleBookmark(n){
+  const c=state.chat,t=c.turns[n];
+  if(!t)return;
+  await change('bookmark',{uuid:c.uuid,index:n,bookmarked:!t.bookmarked});
+  say(t.bookmarked?'Bookmark removed':'Bookmarked · find it again with Ctrl+K');
+}
+function tagsDialog(uuid){
+  const row=state.list.find(t=>t.uuid===uuid);
+  if(!row)return;
+  const mine=new Set((row.tags||[]).map(x=>x.toLowerCase()));
+  const known=[...new Map(state.list.flatMap(t=>t.tags||[]).map(x=>[x.toLowerCase(),x])).values()].filter(x=>!mine.has(x.toLowerCase())).slice(0,30);
+  modal('Tags · '+esc(row.title),'<label class="field">Tags · separate them with commas<input id="tagsText" data-uuid="'+esc(uuid)+'" autofocus maxlength="400" spellcheck="false" value="'+esc((row.tags||[]).join(', '))+'"></label>'+
+    (known.length?'<p class="tagPicks">'+known.map(x=>btn('tagAdd','','#'+esc(x),'tagChip','Add this tag',x)).join('')+'</p>':'')+
+    '<p><small>Up to 10 tags of 30 characters. In the Chats panel, sort by Tags or type #tag in the filter.</small></p>',
+    btn('dismiss','','Cancel','outline')+btn('tagsSave','check','Save tags','primary','',uuid));
+}
+// Export as a web page or PDF (0.91): the reply Markdown is sanitized here, the page
+// has no script or outside loads, and the main process saves or prints it.
+function exportMarkdown(text){
+  const html=DOMPurify.sanitize(marked.parse(richExtras.clean(String(text||'')),{breaks:true}),{
+    ALLOWED_TAGS:['p','strong','em','pre','code','ol','ul','li','br','h1','h2','h3','h4','h5','h6','blockquote','table','thead','tbody','tr','td','th','hr','del','s','b','i','a'],
+    ALLOWED_ATTR:['href'],ALLOW_DATA_ATTR:false,ALLOW_ARIA_ATTR:false
+  });
+  const tmp=document.createElement('template');
+  tmp.innerHTML=html;
+  for(const a of tmp.content.querySelectorAll('a')){
+    let ok=false;
+    try{const u=new URL(a.getAttribute('href'));ok=u.protocol==='https:'&&!u.username&&!u.password;}catch{}
+    if(!ok)a.replaceWith(document.createTextNode(a.textContent));
+  }
+  return tmp.innerHTML;
+}
+async function exportAs(format,uuid){
+  const source=await call('exportSource',uuid?{uuid}:{});
+  if(format==='pdf')say('Laying out the PDF…');
+  const saved=await call('exportDocument',{format,html:exportDoc.build(source,exportMarkdown),title:source.title});
+  if(!saved)return;
+  if(dlg.open)closeDialog();
+  say((format==='pdf'?'PDF':'Web page')+' saved');
 }
 document.addEventListener('contextmenu',async e=>{
   if(e.defaultPrevented||!state)return;
@@ -1988,7 +2039,7 @@ document.addEventListener('click',e=>{
   if(b&&!b.disabled)invoke(b.dataset.do,b.dataset.arg);
 });
 document.addEventListener('keydown',e=>{
-  if(dlg.open) {if(e.key==='Enter'&&e.target.id==='title')invoke('rename');return;}
+  if(dlg.open) {if(e.key==='Enter'&&e.target.id==='title')invoke('rename');if(e.key==='Enter'&&e.target.id==='tagsText'){e.preventDefault();invoke('tagsSave',e.target.dataset.uuid);}return;}
   if(document.querySelector('dialog[open]'))return;
   if(webId)return;
   if(e.ctrlKey&&!e.altKey&&!e.isComposing&&state){
@@ -2102,7 +2153,12 @@ window.relay.onEvent((key,value)=>{
     const go=()=>{
       if(!state)return setTimeout(go,200);
       const c=state.chat;
-      Promise.resolve(value?.temporary?invoke('newTemporary'):c.turns.length||c.pending?invoke('new'):null).then(()=>box.focus());
+      // From Quick entry (0.91): the message goes in a new chat and is sent the usual way.
+      const fresh=value?.temporary?invoke('newTemporary'):c.turns.length||c.pending||c.temporary?invoke('new'):null;
+      Promise.resolve(fresh).then(async()=>{
+        if(typeof value?.text==='string'&&value.text.trim()){box.value=value.text;resize();await saveDraft();return invoke('send');}
+        box.focus();
+      });
     };
     go();
     return;

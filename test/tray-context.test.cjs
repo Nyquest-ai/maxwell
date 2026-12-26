@@ -28,11 +28,13 @@ test('tray: the tooltip counts work, and the menu lists chats that need you, wor
   const heads = menu.filter(i => i.enabled === false && !i.type).map(i => i.label);
   assert.deepEqual(heads, ['Needs you', 'Working', 'Unread', 'Recent']);
   assert.deepEqual(menu.filter(i => i.chat).map(i => i.chat), ['r', 'w', 'u', 'o0', 'o1', 'o2', 'o3', 'o4'], 'five recent chats');
-  assert.equal(menu.find(i => i.action === 'new').accelerator, 'Ctrl+Alt+M');
-  assert.equal(shell.trayMenu([], { quickKey: false }).find(i => i.action === 'new').accelerator, undefined);
+  assert.equal(menu.find(i => i.action === 'quick').accelerator, 'Ctrl+Alt+M', 'Ctrl + Alt + M opens Quick entry (0.91)');
+  assert.equal(menu.find(i => i.action === 'new').accelerator, undefined);
+  assert.equal(shell.trayMenu([], { quickEntry: false }).find(i => i.action === 'new').accelerator, 'Ctrl+Alt+M');
+  assert.equal(shell.trayMenu([], { quickKey: false }).find(i => i.action === 'quick').accelerator, undefined);
   assert.equal(menu.find(i => i.action === 'startWithWindows').enabled, false, 'only the installed copy starts with Windows');
   assert.equal(menu.at(-1).action, 'quit');
-  assert.deepEqual(shell.trayMenu([], {}).map(i => i.label || i.type), ['New chat', 'Open Maxwell', 'separator', 'Keep running when the window is closed', 'Start with Windows', 'separator', 'Quit Maxwell']);
+  assert.deepEqual(shell.trayMenu([], {}).map(i => i.label || i.type), ['Quick entry', 'New chat', 'Open Maxwell', 'separator', 'Keep running when the window is closed', 'Start with Windows', 'separator', 'Quit Maxwell']);
 });
 
 test('tray: archived and temporary chats stay out, and the icon is the theme\'s .ico', t => {

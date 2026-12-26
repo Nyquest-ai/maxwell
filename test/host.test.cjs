@@ -1170,3 +1170,33 @@ test('PDFs go to OpenCode and Antigravity as documents, and a reply\'s context n
   backend.reply = async () => ({ text: 'ok', usage: { input: 1, output: 1 }, context: { used: 'lots', size: 5 } });
   assert.equal((await send('More')).chat.turns.at(-1).context, undefined);
 });
+
+test('bookmarks, tags and the export source work on any chat, even while it replies (0.91)', async t => {
+  const { cmd, send, host } = fixture(t);
+  await cmd('scan');
+  await send('Remember the lighthouse');
+  await send('And the harbour');
+  let v = await cmd('view');
+  const uuid = v.chat.uuid;
+  host.busy = id => id === uuid;
+  v = await cmd('bookmark', { uuid, index: 1, bookmarked: true });
+  assert.equal(v.chat.turns[1].bookmarked, true);
+  assert.deepEqual(v.bookmarks.map(b => [b.uuid, b.index, b.text]), [[uuid, 1, 'And the harbour']]);
+  await assert.rejects(cmd('bookmark', { uuid, index: 9, bookmarked: true }), /no longer in the chat/);
+  await assert.rejects(cmd('bookmark', { uuid, index: 0, bookmarked: 'yes' }), /no longer in the chat/);
+  v = await cmd('tags', { uuid, tags: ['#Work', 'work', '  ideas  ', '', 'x'.repeat(50)] });
+  assert.deepEqual(v.list.find(x => x.uuid === uuid).tags, ['Work', 'ideas', 'x'.repeat(30)]);
+  await assert.rejects(cmd('tags', { uuid: 'nope', tags: [] }), /Choose a chat/);
+  // Another chat is open: the first one can still be exported by uuid.
+  await cmd('new');
+  const source = await cmd('exportSource', { uuid });
+  assert.equal(source.turns.length, 2);
+  assert.equal(source.turns[1].bookmarked, true);
+  assert.deepEqual(source.tags, ['Work', 'ideas', 'x'.repeat(30)]);
+  assert.equal(source.turns[0].question, 'Remember the lighthouse');
+  host.busy = () => false;
+  v = await cmd('bookmark', { uuid, index: 1, bookmarked: false });
+  assert.deepEqual(v.bookmarks, []);
+  v = await cmd('tags', { uuid, tags: [] });
+  assert.equal(v.list.find(x => x.uuid === uuid).tags, undefined);
+});

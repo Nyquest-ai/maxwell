@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
+<title>Maxwell quick entry</title>
+<link rel="stylesheet" href="quick.css">
+</head>
+<body>
+<form id="quick" autocomplete="off">
+  <div class="top"><img id="mark" alt="" src="marks/ink.png"><span id="who">Maxwell</span><label class="temp"><input id="temporary" type="checkbox"> Temporary chat</label></div>
+  <textarea id="text" rows="3" maxlength="32000" aria-label="Your message" placeholder="Ask anything"></textarea>
+  <div class="hint"><span>Enter to send · Shift + Enter for a new line · Esc to close</span><button type="button" id="open">Open Maxwell</button></div>
+</form>
+<script src="quick.js"></script>
+</body>
+</html>
