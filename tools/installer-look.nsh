@@ -125,7 +125,7 @@ Function lookWelcome
   !insertmacro LOOK_TEXT $lookPage "Many AI assistants. One workspace." 116 74 360 22 $lookBodyFont ${LOOK_MUTED}
   !insertmacro LOOK_TEXT $lookPage "Setup installs Maxwell for you, in your Programs folder, and opens it when it is done. The integrated terminal is included. An installed Maxwell is backed up first, and your chats, settings and projects are kept. Close Maxwell before you continue." 36 126 420 110 $lookBodyFont ${LOOK_TEXT}
   !insertmacro LOOK_TEXT $lookPage "${extra}" 36 244 420 46 $lookBodyFont ${LOOK_TEXT}
-  !insertmacro LOOK_TEXT $lookPage "Privacy: Maxwell sends no telemetry. It asks GitHub whether a newer release exists when it starts and every 6 hours (turn this off in Settings > Updates), and otherwise connects only to the assistants and services you choose." 36 302 420 64 $lookSmallFont ${LOOK_MUTED}
+  !insertmacro LOOK_TEXT $lookPage "Privacy: Maxwell sends no telemetry. It asks GitHub whether a newer release exists when it starts and every hour (turn this off in Settings > Updates), and otherwise connects only to the assistants and services you choose." 36 302 420 64 $lookSmallFont ${LOOK_MUTED}
   GetDlgItem $0 $HWNDPARENT 3
   ShowWindow $0 ${SW_HIDE}
   GetDlgItem $0 $HWNDPARENT 1

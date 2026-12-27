@@ -13,13 +13,13 @@ const timers = () => { const t = { started: [], every: [], cleared: 0 };
   return Object.assign(t, { setTimeout: (fn, ms) => { t.started.push([fn, ms]); return 1; }, setInterval: (fn, ms) => { t.every.push([fn, ms]); return 2; },
     clearTimeout: () => t.cleared++, clearInterval: () => t.cleared++ }); };
 
-test('checks after the start and every 6 hours, and tells the window only when the answer changes', async () => {
+test('checks after the start and every hour, and tells the window only when the answer changes', async () => {
   const host = fakeHost([{ found: { newer: true, version: '0.93.0' } }, { found: { newer: true, version: '0.93.0' } }, new Error('offline'), { found: { newer: false, version: '0.92.0' } }]);
   const t = timers();
   const c = startChecks({ host, timers: t });
   assert.equal(t.started[0][1], 15000);
   assert.equal(t.every[0][1], EVERY);
-  assert.equal(EVERY, 6 * 3600000);
+  assert.equal(EVERY, 3600000);
   await c.check();
   await c.check();
   await c.check();
@@ -44,4 +44,20 @@ test('no check when turned off, while downloading, once downloaded, or after the
   delete host.update;
   await startChecks({ host, alive: () => false, timers: timers() }).check();
   assert.equal(host.calls, 0);
+});
+
+test('bringing the window to the front checks again only after 15 minutes', async () => {
+  const host = fakeHost([{ found: { newer: false } }, { found: { newer: true, version: '0.95.0' } }]);
+  let clock = 1_000_000;
+  const c = startChecks({ host, timers: timers(), now: () => clock });
+  await c.soon();
+  assert.equal(host.calls, 0, 'nothing before the first check');
+  await c.check();
+  clock += 14 * 60000;
+  await c.soon();
+  assert.equal(host.calls, 1, 'too soon');
+  clock += 60000;
+  await c.soon();
+  assert.equal(host.calls, 2);
+  assert.deepEqual(host.pushed.at(-1), ['update', { version: '0.95.0' }]);
 });

@@ -64,5 +64,5 @@ test('the code signing policy meets the SignPath Foundation terms, and Setup car
   assert.equal(key('LegalCopyright'), pkg.copyright);
   assert.doesNotMatch(nsi, /256kMagic/);
   const look = read('tools/installer-look.nsh');
-  assert.match(look, /"Privacy: Maxwell sends no telemetry\.[^"]*every 6 hours[^"]*Settings > Updates/, 'Setup shows the update checks before installing');
+  assert.match(look, /"Privacy: Maxwell sends no telemetry\.[^"]*every hour[^"]*Settings > Updates/, 'Setup shows the update checks before installing');
 });

@@ -76,6 +76,7 @@ const extra = {
   '0.93.1': 'Sites you name open in the Maxwell browser without asking again. ',
   '0.93.2': 'Browser screenshots no longer fail when Windows is slow to draw the page. ',
   '0.94.0': 'The Board shows every agent at a glance; steer running replies and open pull requests. ',
+  '0.94.1': 'Updates show up within the hour, and when you open Maxwell again. ',
   '0.79.0': 'The Maxwell folder, with shared context for every assistant. ',
   '0.78.0': 'Updates come from the current Maxwell repository. ',
   '0.77.0': 'Codex can edit projects again on Windows, and Easy Swarm checks itself. ',

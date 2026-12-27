@@ -1071,7 +1071,7 @@ async function updates(refresh=true){
     ${u.token?'<label class="toggle"><input id="updRemove" type="checkbox"> Forget the saved token</label>':''}
     <p>For a private repository, Maxwell uses the GitHub sign-in that git already has on this PC. It never asks for it and sends it only to GitHub. A public repository needs no sign-in. Save a token only to use a different account. It is stored with your encrypted profile.</p></div>
     <div id="updFolder" ${github?'hidden':''}><label>Folder<input id="updPath" value="${esc(u.folder)}" placeholder="Folder with Maxwell-Setup-x.y.z-x64.exe and its .sha256 file"></label>${btn('updateFolder','folder','Choose folder','outline')}</div>
-    <label class="toggle"><input id="updAuto" type="checkbox" ${u.auto?'checked':''}> Check for updates automatically, when Maxwell starts and every 6 hours</label>
+    <label class="toggle"><input id="updAuto" type="checkbox" ${u.auto?'checked':''}> Check for updates automatically: when Maxwell starts, every hour, and when you open it again</label>
     <p>Maxwell installs an update only after its download matches the release checksum. Setup backs up the current version first.</p>
     ${btn('updateSave','check','Save settings','outline')}</details></div>`,
     btn('updateCheck','sync','Check now','outline')+
