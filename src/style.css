@@ -59,6 +59,32 @@ header{grid-area:header;display:flex;justify-content:space-between;align-items:c
 #win button.updatePill{width:auto;height:28px;margin-right:8px;padding:0 12px 0 9px;gap:5px;border-radius:14px;font-size:12px;font-weight:650;color:var(--bg);background:var(--accent);box-shadow:0 2px 6px var(--shadow)}
 #win button.updatePill:hover{color:var(--bg);background:var(--accent2)}
 #win button.updatePill[disabled]{opacity:.75;cursor:progress}
+/* The assistant browser panel (0.93) */
+#layout.browsing{grid-template-columns:clamp(220px,17.6vw,290px) minmax(0,1fr) clamp(380px,42vw,760px)}
+#layout.browsing #inspector{display:none}
+#abPanel{grid-area:right;display:flex;flex-direction:column;min-width:0;border-left:1px solid var(--line);background:var(--well)}
+#abPanel[hidden]{display:none}
+.abBar{display:flex;align-items:center;gap:4px;padding:8px 8px 6px}
+.abBar input{flex:1;min-width:0;height:32px;padding:0 10px;border:1px solid var(--edge);border-radius:9px;background:var(--bg);color:var(--text);font-size:13px}
+.abBar .abPause{padding:5px 10px;font-size:12px}
+.abInfo{display:flex;align-items:center;gap:7px;padding:0 12px 7px;color:var(--muted);font-size:12px}
+.abInfo .ell{flex:1}
+.abSpin{width:11px;height:11px;border:2px solid var(--track);border-top-color:var(--accent);border-radius:50%;animation:abSpin .8s linear infinite}
+@keyframes abSpin{to{transform:rotate(360deg)}}
+.abBlocked{display:flex;align-items:center;gap:7px;margin:0 8px 6px;padding:6px 10px;border-radius:9px;background:var(--warning);color:var(--warn);font-size:12px}
+.abBlocked[hidden]{display:none}
+.abBlocked .ell{flex:1}
+#abView{flex:1;min-height:0;margin:0 8px 8px;border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden}
+.abEmpty{margin:40px 28px;color:#555;font-size:13px;line-height:1.6}
+/* Updating screen (0.93) */
+#updating{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(6px)}
+.updatingCard{display:flex;gap:18px;align-items:center;max-width:460px;padding:24px 28px;border:1px solid var(--line);border-radius:18px;background:var(--bg);box-shadow:0 18px 50px var(--shadow)}
+.updatingCard img{border-radius:12px;flex:none}
+.updatingCard b{font-size:17px}
+.updatingCard p{margin:4px 0 12px;color:var(--muted);font-size:13px}
+.updatingBar{height:5px;border-radius:3px;background:var(--track);overflow:hidden}
+.updatingBar i{display:block;width:40%;height:100%;border-radius:3px;background:var(--accent);animation:updatingSlide 1.2s ease-in-out infinite}
+@keyframes updatingSlide{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
 .sep{height:18px;width:1px;margin:0 9px;background:var(--line)}
 .title{color:var(--text);font-size:15px;letter-spacing:-.22px}
 .title b{font-weight:600}

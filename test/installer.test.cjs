@@ -47,18 +47,22 @@ test('existing shortcuts without an install ask before replacing, and silent Set
   assert(!/IfFileExists "\$DESKTOP\\Gambit\.lnk" occupied/.test(nsi));
 });
 
-test('/UPDATE skips the Welcome and Finish pages and closes only after a successful install', () => {
+test('/UPDATE skips the Install page and closes only after a successful install (0.93: no Finish page)', () => {
   assert.match(nsi, /!include "FileFunc\.nsh"/);
   assert.match(nsi, /\$\{GetOptions\} \$R0 "\/UPDATE" \$R1\s*\n\s*\$\{IfNot\} \$\{Errors\}\s*\n\s*StrCpy \$quick 1/);
-  for (const page of ['MUI_PAGE_WELCOME', 'MUI_PAGE_FINISH']) {
-    const at = lines.findIndex(l => l.includes('!insertmacro ' + page));
-    const before = lines.slice(Math.max(0, at - 4), at).join('\n');
-    assert.match(before, /MUI_PAGE_CUSTOMFUNCTION_PRE skipForUpdate/, page);
-  }
-  assert.match(nsi, /Function skipForUpdate\s*\n\s*\$\{If\} \$quick == 1\s*\n\s*Abort/);
-  const close = nsi.indexOf('SetAutoClose true');
-  assert.equal(nsi.indexOf('SetAutoClose true', close + 1), -1, 'one SetAutoClose');
-  assert(close > nsi.indexOf('\nfinished:') && close < nsi.indexOf('SectionEnd', nsi.indexOf('\nfinished:')));
+  const look = fs.readFileSync(path.join(__dirname, '..', 'tools', 'installer-look.nsh'), 'utf8');
+  const pages = lines.filter(l => /^(Page |!insertmacro MUI_PAGE_|!insertmacro MUI_UNPAGE_)/.test(l));
+  assert.deepEqual(pages, ['Page custom lookWelcome', '!insertmacro MUI_PAGE_INSTFILES', '!insertmacro MUI_UNPAGE_CONFIRM', '!insertmacro MUI_UNPAGE_INSTFILES']);
+  assert.match(look, /Function lookWelcome\s*\n\s*\$\{If\} \$quick == 1\s*\n\s*Abort/, 'no Install page for an update');
+  // The real install section (the preview section installs nothing).
+  const real = nsi.slice(nsi.indexOf('!else\nSection "Maxwell"'));
+  const close = real.indexOf('SetAutoClose true');
+  assert.equal(real.indexOf('SetAutoClose true', close + 1), -1, 'one SetAutoClose');
+  assert(close > real.indexOf('\nfinished:') && close < real.indexOf('SectionEnd', real.indexOf('\nfinished:')));
+  // Every failure in the section says why, then the update card closes (its exit code tells Maxwell).
+  const failures = real.slice(0, real.indexOf('SectionEnd')).match(/SetErrorLevel \d\s*\n\s*!insertmacro LOOK_FAILED\s*\n\s*Abort/g);
+  assert.equal(failures.length, (real.slice(0, real.indexOf('SectionEnd')).match(/SetErrorLevel/g) || []).length);
+  assert.match(look, /!macro LOOK_FAILED\s*\n\s*\$\{If\} \$quick == 1\s*\n\s*Quit/);
 });
 
 test('the updater tells an installed copy from a portable or source one', () => {
@@ -119,13 +123,14 @@ test('an install in Programs\\Gambit is recognised, then moved with a backup and
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
   assert.ok(at('Rename "$backup\\app" "${olddir}\\app"') > at('moveRestoreApp:'));
   assert.ok(at('Rename "$backup\\Uninstall.exe" "${olddir}\\Uninstall.exe"') > at('moveRestoreBoth:'));
-  assert.match(move.slice(at('moveNoBackup:')), /SetErrorLevel 4\s*\n\s*Abort/);
+  assert.match(move.slice(at('moveNoBackup:')), /SetErrorLevel 4\s*\n\s*!insertmacro LOOK_FAILED\s*\n\s*Abort/);
 });
 
 test('after moving, Update now from 0.62.0 opens the new Maxwell.exe, since the old one reopens a path that is gone', () => {
   const move = nsi.slice(nsi.indexOf('\nmove:'), nsi.indexOf('\nfresh:'));
   assert.match(move, /\$\{If\} \$quick == 1\s*\n\s*Exec '"\$\{app\}" --gambit-update=0'\s*\n\s*\$\{EndIf\}\s*\n\s*Goto finished/);
-  assert.equal(nsi.match(/^\s*Exec /gm).length, 1, 'only the move opens Maxwell; a normal update is reopened by the app itself');
+  assert.equal(nsi.match(/^\s*Exec /gm).length, 2, 'the move, and a manual install (0.93); a normal update is reopened by the app itself');
+  assert.match(nsi, /SetAutoClose true\s*\n\s*\$\{If\} \$quick == 0\s*\n\s*Exec '"\$\{app\}"'/);
   assert.deepEqual(updater.updateResult(['Maxwell.exe', '--gambit-update=0']), { code: 0 });
 });
 

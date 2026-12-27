@@ -65,6 +65,8 @@ async function smoke() {
   await run('document.querySelector("#win .updatePill").click()');
   for(let i=0;i<200&&!launched.length;i++)await wait(50);
   assert.equal(launched.length,1,'Setup launched once');
+  assert.match(await run('document.querySelector("#updating")?.innerText||""'),/Updating Maxwell to 99\.0\.0/,'Maxwell says it is updating before it closes (0.93)');
+  if(process.env.MAXWELL_SHOTS){await wait(300);fs.writeFileSync(path.join(process.env.MAXWELL_SHOTS,'updating.png'),(await web.capturePage()).toPNG());}
   const [file,pid,,exe,opts]=launched[0];
   assert.deepEqual(fs.readFileSync(file),bytes);
   assert.equal(file,host.update.ready.file);

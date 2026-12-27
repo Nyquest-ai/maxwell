@@ -175,3 +175,9 @@ The everyday app features 0.90 listed as missing next to the Claude, ChatGPT and
 - **Export as a web page or PDF.** The assistants' apps share or print a conversation; Maxwell 0.91 saves a self-contained HTML page (no script, nothing loaded from outside) or a PDF printed from it, besides Markdown.
 - **Still waiting or next:** a context meter for Grok Build, the API assistants and Antigravity's print mode; OpenCode steering (`_meta.steering`).
 
+## Seventh pass (2026-12-26, for 0.93.0)
+
+- **A browser the assistant drives.** The Codex app has an in-app browser for checking local web apps, and Claude can operate a browser for you. Maxwell 0.93 adds its own: Codex, Claude Code and the OpenAI, Claude and Grok API assistants open, read, click, type in and scroll pages in a panel beside the chat, and Codex and Claude Code can take screenshots. Unlike a browser extension, it never uses your own browser profile: it has a private session with no sign-ins, local dev servers open at once and other sites need your approval in the chat. Antigravity, Grok Build and OpenCode keep their own tools; the Gemini API is left out because tools change how it reasons.
+- **Setup and updates.** The Claude and Codex desktop apps update quietly in the background. Maxwell's update already needed no clicks; 0.93 replaces the standard Windows Setup pages with a dark Maxwell window, and an update shows only a small progress card.
+- **Still waiting or next:** code signing (Windows SmartScreen still warns on a fresh install), a context meter for Grok Build, the API assistants and Antigravity's print mode, and OpenCode steering.
+

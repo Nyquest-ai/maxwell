@@ -58,6 +58,10 @@ async function createWindow(host, show = true, { hidden = false } = {}) {
       moonshine:()=>moonshine||(moonshine=require('./voice-moonshine.cjs').createMoonshine({emit,profileDir:host.dir}))});
   }
   const previews=require('./preview.cjs').createPreviews({host,parent:win,openViewer:require('./web-viewer.cjs').openViewer});
+  // The assistant browser (0.93): a panel the assistants can drive, shown at right.
+  host.agentBrowser=require('./agent-browser.cjs').createAgentBrowser({electron:require('electron'),parent:win,
+    push:value=>{if(!win.isDestroyed())web.send('event','agentBrowser',value);},busy:uuid=>!!host.busy?.(uuid)});
+  win.on('closed',()=>{host.agentBrowser=null;});
   host.mediaDir ||= require('./profile-folder.cjs').userFolder(app.getPath('downloads'),'downloads');
   const send = (name, value) => { if (!win.isDestroyed()) web.send('event',name,value); };
   // Off-screen windows, such as test runs, never notify or flash the taskbar.
@@ -227,6 +231,21 @@ async function createWindow(host, show = true, { hidden = false } = {}) {
         }
         case 'openExternal': await require('electron').shell.openExternal(webLink(data)); break;
         case 'copy': if (typeof data === 'string') clipboard.writeText(data); break;
+        // The assistant browser panel (0.93): where it is, and your own buttons.
+        case 'agentBrowser': {
+          const b = host.agentBrowser;
+          if (!b) return { value:null };
+          const op = data?.op;
+          if (op === 'bounds') { const z = web.getZoomFactor(); const r = data.rect; b.setBounds(r ? { x:r.x*z, y:r.y*z, width:r.width*z, height:r.height*z } : null); return {}; }
+          if (op === 'show') { b.claim(host.db.active); return { value:b.show() }; }
+          if (op === 'go') { b.claim(host.db.active); return { value:await b.go(String(data.url || '')) }; }
+          if (op === 'allow') return { value:await b.allowBlocked() };
+          if (op === 'back') return { value:b.goBack() };
+          if (op === 'reload') return { value:b.reload() };
+          if (op === 'pause') return { value:b.pause(data.on === true) };
+          if (op === 'close') return { value:await b.close() };
+          return { value:b.state() };
+        }
         // Export as a web page or PDF (0.91): the window lays the chat out, this saves it.
         case 'exportDocument': return { value:await require('./export-document.cjs').saveDocument({ electron:require('electron'), win, data }) };
         default: return { value:await host.command(op, data) };

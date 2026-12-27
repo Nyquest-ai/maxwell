@@ -908,6 +908,7 @@ function draw(next,jump=false) {
   if(changed||(next.running&&!wasRunning)||returned||sending||document.activeElement!==box) box.value=next.chat.draft||'';
   document.body.classList.toggle('busy',state.running);
   sidebar(); chatTabs(changed); topbar(); inspector(); transcript(jump||changed); composer();
+  if(typeof agentBrowserUI!=='undefined')agentBrowserUI.render();
   if(state.review)extensionUI.review('extensionReview',state.review,changed);
   if(!state.running&&!dlg.open&&!webId&&jump) box.focus();
 }
@@ -1112,11 +1113,22 @@ async function updateNow(){
     updateInfo=info;
     say(info.copy==='installed'?'Installing Maxwell '+info.ready.version+'. Maxwell reopens when it is done.':'Setup for Maxwell '+info.ready.version+' is ready.');
     await saveDraft();
-    await call('updateInstall');
+    if(info.copy==='installed')updatingScreen(info.ready.version);
+    try{await call('updateInstall');}
+    catch(e){$('#updating')?.remove();throw e;}
   }finally{
     updateBusy=false;topbar();
     document.querySelectorAll('[data-do=updateNow]').forEach(b=>b.removeAttribute('disabled'));
   }
+}
+// Shown while Maxwell closes for Setup (0.93); Setup then shows its own small card.
+function updatingScreen(version){
+  if(dlg.open)closeDialog(false);
+  $('#updating')?.remove();
+  const el=document.createElement('div');
+  el.id='updating';el.setAttribute('role','status');
+  el.innerHTML='<div class="updatingCard"><img alt="" width="56" height="56" src="'+esc(document.querySelector('[data-gambit-mark]')?.getAttribute('src')||'marks/ink.png')+'"><div><b>Updating Maxwell to '+esc(version)+'</b><p>Maxwell closes, installs the update and reopens here with your chats, tabs and draft.</p><div class="updatingBar"><i></i></div></div></div>';
+  document.body.append(el);
 }
 function updateFailText(code){
   const tail=' Maxwell '+(state.updateFailed?.version||'')+' is still in place.';
@@ -1149,6 +1161,7 @@ function preferences() {
     <label class="toggle"><input id="reviewCommands" type="checkbox" ${p.reviewCommands===true?'checked':''}> Let Claude, Antigravity and API assistants request project commands, approved one at a time in chat (Project edits mode)</label>
     <label class="toggle"><input id="apiProjectTools" type="checkbox" ${p.apiProjectTools!==false?'checked':''}> Give API assistants project tools for the chat’s linked folder</label>
     <label class="toggle"><input id="showReasoning" type="checkbox" ${p.showReasoning===true?'checked':''}> Show a summary of the reasoning under replies: OpenAI, Claude, Grok and Gemini API, Codex, Claude Code, Grok Build, OpenCode, and Antigravity when it runs over ACP</label>
+    <label class="toggle"><input id="assistantBrowser" type="checkbox" ${p.assistantBrowser!==false?'checked':''}> Let Codex, Claude Code and the OpenAI, Claude and Grok APIs use the Maxwell browser (local dev servers at once, other sites after you allow them)</label>
     <label class="toggle"><input id="pdfDocuments" type="checkbox" ${p.pdfDocuments===true?'checked':''}> Send attached PDFs to OpenAI, Claude, Antigravity and OpenCode as documents, so they see pages, tables and pictures</label>
     <p>The reasoning summary stays collapsed under each reply and is never sent to other assistants. OpenAI may ask you to verify your organization first. PDFs as documents can cost more tokens than their text; up to 5 PDFs and 32 MB per message.</p>
     <p>OpenAI, Anthropic, Grok, Nyquest and local models can then list, read and search project files, and with Project edits change them, like the coding assistants. Files such as .env and keys are never shared. Turn this off to send only attached snapshots.</p>
@@ -1421,7 +1434,7 @@ async function act(op,arg='') {
   const appWide=['palette','paletteGo','prefs','savePrefs','themes','saveTheme','sampleTheme','updates','updateCheck','updateSave','updateDownload','updateFolder','updateInstall','updateNow','updatePill','whatsNew',
     'dismissUpdated','telegram','telegramFind','telegramPick','telegramTest','telegramSave','inbox','inboxRead','usage','spending','spendSave',
     'diagnostics','copyDiagnostics','clearDiagnostics','oldProfileRemove','oldProfileRemoveNow','liveChecks','liveCheck','liveChecksCopy','liveCheckRun','liveChecksAll','gather','gatherScan','gatherGo','gatherImports','gatherShortcuts','gatherShortcutsNow','gatherRestore','gatherCleanAll','gatherCleanNone','gatherClean','gatherCleanBack','gatherCleanupNow','panelTab','panelSort','panelFold','panelPick','panelPickOne','panelPickGroup','panelPickAll','panelPickNone','panelDelete','panelDeleteNow','panelArchive','showChats','maxwellFolder','maxwellShared','sharedReview','sharedUse','sharedOff','guide','schedules','scheduleNew','scheduleEdit','scheduleSave','scheduleOpen','scheduleDelete',
-    'scheduleDeleteConfirm','copyReply','search','match','chatList','menu','export','connect','previewOpen','previewReload','previewShot','voice','voiceModelRemove','ocrLanguagesRemove','memory','rememberReply','saveMemory','prompts','promptNew','promptEdit','promptSave','promptDelete','promptFrom','promptUse','archiveChat','unarchiveChat','find','zoomIn','zoomOut','zoomReset','keepChat','shortcuts','bookmarkTurn','tags','tagAdd','tagsSave','exportHtml','exportPdf'];
+    'scheduleDeleteConfirm','copyReply','search','match','chatList','menu','export','connect','previewOpen','previewReload','previewShot','voice','voiceModelRemove','ocrLanguagesRemove','memory','rememberReply','saveMemory','prompts','promptNew','promptEdit','promptSave','promptDelete','promptFrom','promptUse','archiveChat','unarchiveChat','find','zoomIn','zoomOut','zoomReset','keepChat','shortcuts','abShow','abGo','abBack','abReload','abPause','abAllow','abClose','bookmarkTurn','tags','tagAdd','tagsSave','exportHtml','exportPdf'];
   if(sending||preparing)throw Error('Wait a moment while the message is sent.');
   if(swarmHere()&&[...waits,'send','confirm','queueSend','interrupt','retry'].includes(op))throw Error('This chat is running a swarm. Open another chat to keep working, or stop the swarm.');
   if(state.running&&parallel&&waits.includes(op))throw Error('Finish or stop this reply first. Use Stop & send to change direction.');
@@ -1563,7 +1576,7 @@ async function act(op,arg='') {
     }
     case 'compactChat': return compactChat(arg);
     case 'compactClear': await change('compactClear',{uuid:arg}); return say('Summary removed. Handoffs send excerpts again.');
-    case 'savePrefs': return change('prefs',{threshold:Number($('#threshold').value),theme:$('#theme').value,contextCap:Number($('#contextCap').value),readLogs:$('#logs').checked,autoQuota:$('#autoQuota').checked,autoWebMedia:$('#autoWebMedia').checked,reviewCommands:$('#reviewCommands').checked,nativeSessions:$('#nativeSessions').checked,checkpoints:$('#checkpoints').checked,toolBridge:$('#toolBridge').checked,linkTarget:$('#linkTarget').value,notifications:$('#notifications').checked,apiProjectTools:$('#apiProjectTools').checked,showReasoning:$('#showReasoning').checked,pdfDocuments:$('#pdfDocuments').checked,spellcheck:$('#spellcheck').checked,closeToTray:$('#closeToTray').checked,startWithWindows:$('#startWithWindows').checked,quickKey:$('#quickKey').checked,quickEntry:$('#quickEntry').checked,voiceEngine:$('#voiceEngine').value,...($('#ocrLanguage')?.dataset.loaded&&{ocrLanguage:$('#ocrLanguage').value}),localContext:Number($('#localContext').value),fallback:[...new Set([0,1,2].map(i=>$('#fallback'+i).value).filter(Boolean))]});
+    case 'savePrefs': return change('prefs',{threshold:Number($('#threshold').value),theme:$('#theme').value,contextCap:Number($('#contextCap').value),readLogs:$('#logs').checked,autoQuota:$('#autoQuota').checked,autoWebMedia:$('#autoWebMedia').checked,reviewCommands:$('#reviewCommands').checked,nativeSessions:$('#nativeSessions').checked,checkpoints:$('#checkpoints').checked,toolBridge:$('#toolBridge').checked,linkTarget:$('#linkTarget').value,notifications:$('#notifications').checked,apiProjectTools:$('#apiProjectTools').checked,showReasoning:$('#showReasoning').checked,pdfDocuments:$('#pdfDocuments').checked,assistantBrowser:$('#assistantBrowser').checked,spellcheck:$('#spellcheck').checked,closeToTray:$('#closeToTray').checked,startWithWindows:$('#startWithWindows').checked,quickKey:$('#quickKey').checked,quickEntry:$('#quickEntry').checked,voiceEngine:$('#voiceEngine').value,...($('#ocrLanguage')?.dataset.loaded&&{ocrLanguage:$('#ocrLanguage').value}),localContext:Number($('#localContext').value),fallback:[...new Set([0,1,2].map(i=>$('#fallback'+i).value).filter(Boolean))]});
     case 'usage': return usage();
     case 'spending': return spendUI.panel();
     case 'worktree': return branchUI.open();
@@ -1604,6 +1617,8 @@ async function act(op,arg='') {
       if(goal){box.value='';resize();await saveDraft();}
       return swarmAction('swarm',goal?{goal}:undefined);
     }
+    // The assistant browser panel (0.93).
+    case 'abShow':case 'abGo':case 'abBack':case 'abReload':case 'abPause':case 'abAllow':case 'abClose': return agentBrowserUI.act(op,arg);
     case 'liveChecks':case 'liveCheck':case 'liveChecksCopy':case 'liveCheckRun':case 'liveChecksAll': return liveChecksUI.act(op,arg);
     case 'panelTab':case 'panelSort':case 'panelFold':case 'panelPick':case 'panelPickOne':case 'panelPickGroup':case 'panelPickAll':case 'panelPickNone':case 'panelDelete':case 'panelDeleteNow':case 'panelArchive':
       if(await chatPanel.act(op,arg)===false)return;
@@ -2152,6 +2167,7 @@ try{const l=JSON.parse(localStorage.getItem(layoutKey)||'{}');$('#layout').class
 window.relay.onEvent((key,value)=>{
   if(key==='menuRewrite'){rewriteSelection(value).catch(err=>say(err.message));return;}
   if(key==='update'&&state){state.update=value;notices();topbar();return;}
+  if(key==='agentBrowser'){agentBrowserUI.update(value);return;}
   if(key==='schedules'){scheduleUI.update(value);return;}
   if(key==='gatherProgress'){gatherUI.onProgress(value);return;}
   if(key==='updateProgress'){

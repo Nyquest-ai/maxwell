@@ -72,6 +72,7 @@ const extra = {
   '0.90.0': 'Maxwell keeps running in the notification area, with temporary chats and a context meter. ',
   '0.91.0': 'Quick entry from any app, bookmarks, tags, and export as a web page or PDF. ',
   '0.92.0': 'The version under the name, and a one-click Update pill. ',
+  '0.93.0': 'A browser your assistants can use, and a new look for Setup. ',
   '0.79.0': 'The Maxwell folder, with shared context for every assistant. ',
   '0.78.0': 'Updates come from the current Maxwell repository. ',
   '0.77.0': 'Codex can edit projects again on Windows, and Easy Swarm checks itself. ',
@@ -165,5 +166,5 @@ write('release.nsh',Object.entries(defines).map(([key,value])=>{
 }));
 write('payload.nsh',add);
 write('installed-files.nsh',remove);
-fs.copyFileSync(path.join(__dirname,'installer.nsi'),path.join(stage,'installer.nsi'));
+for (const name of ['installer.nsi','installer-look.nsh']) fs.copyFileSync(path.join(__dirname,name),path.join(stage,name));
 console.log({stage, version, targetExe, targetAsar, files:entries.length, terminal:terminal.length, sizeKiB});

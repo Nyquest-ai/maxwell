@@ -1200,3 +1200,61 @@ test('bookmarks, tags and the export source work on any chat, even while it repl
   v = await cmd('tags', { uuid, tags: [] });
   assert.equal(v.list.find(x => x.uuid === uuid).tags, undefined);
 });
+
+test('the assistant browser tools reach the cloud API assistants only, and Settings can turn them off', async t => {
+  const { cmd, send, calls, host } = fixture(t);
+  host.agentBrowser = { claim() {}, async whilePaused() {}, allowed: () => false, allow() {}, takeNote: () => '' };
+  const names = () => (calls.at(-1).toolbox?.tools || []).map(x => x.name);
+  await cmd('config', { id: 'openai', model: 'example', budget: 50, key: 'fixture-key-A' });
+  await cmd('switch', { id: 'openai' });
+  await send('Check the page.');
+  assert(names().includes('gambit_browser_open'));
+  assert(!names().includes('gambit_browser_screenshot'), 'API assistants get no pictures');
+  assert(calls.at(-1).toolbox.maxCalls >= 30 && calls.at(-1).toolbox.maxRounds >= 15);
+  await cmd('switch', { id: 'local' });
+  await send('Check the page.');
+  assert(!names().some(n => n.startsWith('gambit_browser_')), 'not for local models');
+  await cmd('switch', { id: 'openai' });
+  await cmd('prefs', { threshold: 80, theme: 'dark', assistantBrowser: false });
+  assert.equal(host.db.prefs.assistantBrowser, false);
+  await send('Check the page.');
+  assert(!names().some(n => n.startsWith('gambit_browser_')), 'off in Settings');
+  host.db.prefs.assistantBrowser = true;
+  host.agentBrowser = null;
+  await send('Check the page.');
+  assert(!names().some(n => n.startsWith('gambit_browser_')), 'no panel, no tools');
+});
+
+test('an assistant asks in the chat before the browser opens another site', async t => {
+  const { cmd, send, host, backend } = fixture(t);
+  const opened = [], approved = new Set();
+  host.agentBrowser = { claim() {}, async whilePaused() {}, takeNote: () => '',
+    allowed: (_u, h) => approved.has(h), allow: (_u, h) => approved.add(h),
+    async open(url) { opened.push(url); return { title: 'Docs', url, text: 'Hi', elements: [] }; } };
+  await cmd('config', { id: 'openai', model: 'example', budget: 50, key: 'fixture-key-A' });
+  await cmd('switch', { id: 'openai' });
+  const results = [];
+  backend.reply = async ({ toolbox }) => {
+    results.push(String(await toolbox.call('gambit_browser_open', { url: 'docs.example.com/start', reason: 'Read the setup steps' })));
+    results.push(String(await toolbox.call('gambit_browser_open', { url: 'other.example.org' })));
+    return { text: 'Done.' };
+  };
+  const turn = send('Read the docs.');
+  const review = async host => {
+    for (let i = 0; i < 100; i++) { const r = host.view().review; if (r?.kind === 'site' && r.host === host_) return r; await new Promise(r => setTimeout(r, 10)); }
+    throw Error('No site review for ' + host_);
+  };
+  let host_ = 'docs.example.com';
+  const first = await review(host);
+  assert.equal(first.server, 'Maxwell browser');
+  assert.match(first.details, /Address: https:\/\/docs\.example\.com\/start\nReason: Read the setup steps\n.*none of your sign-ins/);
+  await cmd('extensionDecision', { ticket: first.ticket, uuid: first.uuid, request: first.request, allow: true });
+  host_ = 'other.example.org';
+  const second = await review(host);
+  await cmd('extensionDecision', { ticket: second.ticket, uuid: second.uuid, request: second.request, allow: false });
+  await turn;
+  assert.deepEqual(opened, ['https://docs.example.com/start']);
+  assert.match(results[0], /Page: Docs/);
+  assert.match(results[1], /did not allow other\.example\.org/);
+  assert.deepEqual([...approved], ['docs.example.com']);
+});

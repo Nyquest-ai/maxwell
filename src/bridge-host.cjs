@@ -31,6 +31,10 @@ function openBridge({ toolbox, signal, maxCalls = MAX_CALLS, exe = process.execP
     calls++;
     try {
       const result = await toolbox.call(name, args);
+      // A picture (0.93: the browser's screenshot) goes back as an MCP image.
+      const image = result?.image;
+      if (image && /^image\/(png|jpeg)$/.test(image.mimeType) && typeof image.data === 'string' && image.data.length <= 3_000_000 && /^[A-Za-z0-9+/=]+$/.test(image.data))
+        return { text: String(result.text || ''), image: { mimeType: image.mimeType, data: image.data } };
       return { text: typeof result === 'string' ? result : JSON.stringify(result) };
     } catch (error) {
       const message = error?.message || 'The tool failed.';

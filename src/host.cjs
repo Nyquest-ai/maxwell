@@ -656,6 +656,13 @@ class Host {
           const own=projectTools.createProjectToolbox({cwd,level:p.projectTools,history,onStatus:request.onStatus,signal:controller.signal});
           toolbox=toolbox?{...mergeToolboxes(toolbox,own),maxCalls:own.maxCalls,maxRounds:own.maxRounds}:own;
         }
+        // The assistant browser (0.93): Codex and Claude Code over the bridge, and the cloud API assistants.
+        if(!contextOnly&&!review&&!tool&&this.agentBrowser&&this.db.prefs.assistantBrowser!==false&&(bridgeable||['openai','anthropic','xai'].includes(id))){
+          const web=require('./agent-browser.cjs').createBrowserToolbox({browser:this.agentBrowser,chat,history,onStatus:request.onStatus,signal:controller.signal,images:bridgeable,
+            approveSite:site=>this.extensions.approveSite(site,controller.signal,{uuid,id,request:token.request})});
+          // Browsing takes more steps than the API default of 8 calls in 4 rounds.
+          toolbox=toolbox?{...mergeToolboxes(toolbox,web),maxCalls:Math.max(toolbox.maxCalls||0,web.maxCalls),maxRounds:Math.max(toolbox.maxRounds||0,web.maxRounds)}:web;
+        }
         if(toolbox&&!agent)toolbox=projectTools.textResults(toolbox);
       }
       // Background starts (Compare) refresh the list without opening the chat.
@@ -1438,6 +1445,7 @@ class Host {
             if(typeof data.apiProjectTools==='boolean')db.prefs.apiProjectTools=data.apiProjectTools;
             if(typeof data.showReasoning==='boolean')db.prefs.showReasoning=data.showReasoning;
             if(typeof data.pdfDocuments==='boolean')db.prefs.pdfDocuments=data.pdfDocuments;
+            if(typeof data.assistantBrowser==='boolean')db.prefs.assistantBrowser=data.assistantBrowser;
             if(typeof data.spellcheck==='boolean')db.prefs.spellcheck=data.spellcheck;
             if(['windows','moonshine'].includes(data.voiceEngine))db.prefs.voiceEngine=data.voiceEngine;
             if(data.ocrLanguage!==undefined){

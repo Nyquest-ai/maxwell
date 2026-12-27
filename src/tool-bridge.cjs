@@ -63,7 +63,8 @@ async function handle(message) {
   if (method === 'tools/call') {
     const reply = await ask('call', { name: String(params.name ?? ''), arguments: params.arguments ?? {} });
     const text = reply.error ?? reply.text ?? '';
-    return send({ id, result: { content: [{ type: 'text', text: String(text) }], isError: !!(reply.error || reply.isError) } });
+    const image = !reply.error && reply.image && /^image\/(png|jpeg)$/.test(reply.image.mimeType) && typeof reply.image.data === 'string' ? [{ type: 'image', data: reply.image.data, mimeType: reply.image.mimeType }] : [];
+    return send({ id, result: { content: [{ type: 'text', text: String(text) }, ...image], isError: !!(reply.error || reply.isError) } });
   }
   send({ id, error: { code: -32601, message: 'Method not found: ' + method } });
 }

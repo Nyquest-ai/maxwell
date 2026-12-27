@@ -70,6 +70,6 @@ test('Setup installs the runtime inside the app folder and says the terminal is 
   assert.match(prepare, /\.\.\.files\.map\(rel => \(\{ rel, src: path\.join\(payload, rel\) \}\)\), \.\.\.terminal/);
   assert.match(prepare, /folders\(entries\.map\(e => e\.rel\)\)/);
   const nsi = fs.readFileSync(path.join(__dirname, '../tools/installer.nsi'), 'utf8');
-  assert.match(nsi, /The integrated terminal is included\./);
+  assert.match(fs.readFileSync(path.join(__dirname, '../tools/installer-look.nsh'), 'utf8'), /The integrated terminal is included\./);
   assert.doesNotMatch(nsi, /omits the integrated terminal/);
 });

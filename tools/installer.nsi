@@ -35,29 +35,21 @@ VIAddVersionKey /LANG=1033 "CompanyName" "Michael Simpson"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright 2026 Michael Simpson"
 !define MUI_ICON "${payload}\Maxwell.ico"
 !define MUI_UNICON "${payload}\Maxwell.ico"
-!define MUI_WELCOMEPAGE_TITLE "Install or update Maxwell ${version}"
-!define MUI_WELCOMEPAGE_TEXT "Close Maxwell first. Setup backs up the previous app before updating and keeps your chats, settings and projects. The integrated terminal is included.$\r$\n$\r$\nPrivacy: Maxwell sends no telemetry. It asks GitHub whether a newer release exists when it starts (turn this off in Settings > Updates) and otherwise connects only to the assistants and services you choose.$\r$\n$\r$\n${extra}Choose Install to continue."
-!define MUI_WELCOMEPAGE_TITLE_3LINES
-; Maxwell's "Update now" runs Setup with /UPDATE: no Welcome or Finish page,
-; only the progress page, which closes by itself. Maxwell reopens afterwards.
-!define MUI_PAGE_CUSTOMFUNCTION_PRE skipForUpdate
-!insertmacro MUI_PAGE_WELCOME
+; Maxwell's look (0.93, tools/installer-look.nsh): a dark Install page, a dark
+; progress page, and Maxwell opens by itself when it is done. Maxwell's
+; "Update now" runs Setup with /UPDATE: no Install page, only a small progress
+; card that closes by itself. Maxwell reopens afterwards.
+Var quick
+SetFont "Segoe UI" 9
+!define MUI_CUSTOMFUNCTION_GUIINIT lookInit
+!include "installer-look.nsh"
+Page custom lookWelcome
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW lookProgress
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_PAGE_CUSTOMFUNCTION_PRE skipForUpdate
-!define MUI_FINISHPAGE_RUN "${app}"
-!define MUI_FINISHPAGE_RUN_NOTCHECKED
-!define MUI_FINISHPAGE_RUN_TEXT "Open Maxwell"
-!insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
-Var quick
-Function skipForUpdate
-  ${If} $quick == 1
-    Abort
-  ${EndIf}
-FunctionEnd
 
 Function .onInit
   SetShellVarContext current
@@ -94,6 +86,26 @@ Var previous
 Var backup
 Var moving
 Var oldreg
+!ifdef PREVIEW
+; tools/installer-preview.cjs: the same pages and look, with a pretend install
+; that changes nothing, for checking Setup's appearance on this PC.
+Section "Maxwell"
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/FAIL" $R1
+  ${IfNot} ${Errors}
+    DetailPrint "Pretend failure"
+    SetErrorLevel 2
+    !insertmacro LOOK_FAILED
+    Abort
+  ${EndIf}
+  ${For} $0 1 60
+    DetailPrint "Pretend step $0 of 60"
+    Sleep 50
+  ${Next}
+  SetAutoClose true
+SectionEnd
+!else
 Section "Maxwell"
   SetShellVarContext current
   StrCpy $previous ""
@@ -305,6 +317,7 @@ noBackup:
   RMDir "$backup"
   MessageBox MB_OK|MB_ICONSTOP "Update failed. Close Maxwell and check free space. Keep any files in $backup for recovery." /SD IDOK
   SetErrorLevel 4
+  !insertmacro LOOK_FAILED
   Abort
 
 move:
@@ -390,6 +403,7 @@ moveNoBackup:
   RMDir "$backup"
   MessageBox MB_OK|MB_ICONSTOP "Update failed. Close Maxwell and check free space. Your previous Maxwell is unchanged in ${olddir}." /SD IDOK
   SetErrorLevel 4
+  !insertmacro LOOK_FAILED
   Abort
 
 fresh:
@@ -440,21 +454,27 @@ emptyDir:
 blocked:
   MessageBox MB_OK|MB_ICONSTOP "Windows could not install Maxwell. Check free space and write access to your Programs folder, desktop and Start menu." /SD IDOK
   SetErrorLevel 2
+  !insertmacro LOOK_FAILED
   Abort
 running:
   MessageBox MB_OK|MB_ICONSTOP "Close Maxwell and run Setup again." /SD IDOK
   SetErrorLevel 5
+  !insertmacro LOOK_FAILED
   Abort
 occupied:
   MessageBox MB_OK|MB_ICONSTOP "Setup found a different or modified installation. Only known local Maxwell builds can be updated. No files were changed." /SD IDOK
   SetErrorLevel 3
+  !insertmacro LOOK_FAILED
   Abort
 finished:
-  ; Only a successful /UPDATE closes by itself. Errors stay on screen.
-  ${If} $quick == 1
-    SetAutoClose true
+  ; Only a successful install closes by itself. Errors stay on screen.
+  ; A manual install opens Maxwell; after /UPDATE, Maxwell's updater reopens it.
+  SetAutoClose true
+  ${If} $quick == 0
+    Exec '"${app}"'
   ${EndIf}
 SectionEnd
+!endif
 
 Function un.onInit
   SetShellVarContext current

@@ -114,6 +114,7 @@ class Telegram {
     const c = this.config;
     const who = clean(review.provider, 40) || 'An assistant';
     const what = review.kind === 'command' ? who + ' wants to run a project command.'
+      : review.kind === 'site' ? who + ' wants to open ' + (clean(review.host, 120) || 'a website') + ' in the Maxwell browser.'
       : who + ' wants to use ' + (clean(review.server, 60) || 'a server') + ' → ' + (clean(review.tool, 80) || 'a tool') + '.';
     const minutes = Math.max(1, Math.round((review.expiresAt - Date.now()) / 60_000));
     const command = review.kind !== 'command' ? [] : [

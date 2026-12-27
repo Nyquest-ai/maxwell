@@ -22,7 +22,9 @@ const SMOKES = ['smoke', 'parallel-chat-smoke', 'parallel-tools-smoke', 'extensi
   // 0.83
   'gather-smoke',
   // 0.89: saved prompts, @ files, find in chat and archive.
-  'daily-smoke'];
+  'daily-smoke',
+  // 0.93: the assistant browser panel.
+  'agent-browser-smoke'];
 const TIMEOUT = 5 * 60_000;
 const skipList = (env = process.env) => String(env.MAXWELL_SMOKE_SKIP || '').split(',').map(s => s.trim()).filter(Boolean);
 const root = path.resolve(__dirname, '..');
