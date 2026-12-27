@@ -3,7 +3,7 @@
 // microphone feeds a WAV file to the real hidden microphone page (scheme,
 // permission, audio worklet, 16 kHz blocks over IPC). A stand-in engine checks
 // the audio and answers; then Settings shows the engine choice and model note.
-// With RELAY_MOONSHINE_DIR set to a downloaded model, the real engine runs in
+// With a downloaded model (this PC's, or RELAY_MOONSHINE_DIR), the real engine runs in
 // its utility process from the archive and its text lands in the message box.
 const { app, safeStorage, BrowserWindow } = require('electron');
 const path = require('node:path');
@@ -15,8 +15,8 @@ const root = path.resolve(__dirname, '..');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-ui-'));
 app.setPath('userData', profile);
 const src = process.argv.includes('--archive') ? path.join(root, 'dist', 'Maxwell', 'resources/app.asar/src') : path.join(root, 'src');
-const modelDir = process.env.RELAY_MOONSHINE_DIR;
-const speech = modelDir && [path.join(modelDir, 'test_wavs', '0.wav'), path.join(modelDir, '0.wav')].find(f => fs.existsSync(f));
+// The model Maxwell downloaded on this PC, or RELAY_MOONSHINE_DIR (moonshine-sample.cjs).
+const { modelDir, sample: speech } = require('./moonshine-sample.cjs').moonshineSample(profile);
 
 // Without a model, a 1.5 s tone stands in for speech.
 function toneWav(file) {
@@ -152,7 +152,7 @@ async function smoke() {
     assert.equal(host.voice.active(), false);
     console.log('PASS · the real Moonshine engine transcribed the microphone: ' + JSON.stringify((await run(box + '.value')).slice(0, 90)));
   } else {
-    console.log('SKIP · real Moonshine transcription (set RELAY_MOONSHINE_DIR to a downloaded model)');
+    console.log('SKIP · real Moonshine transcription (no model: download one in Settings → Voice, or set RELAY_MOONSHINE_DIR)');
   }
 
   // Removing the model from Settings.

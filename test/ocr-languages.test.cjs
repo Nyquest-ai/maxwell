@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp.cjs'); // nothing left in %TEMP%
 // More OCR languages (0.73): one pinned model per language, downloaded once and
 // used only when its size and SHA-256 match; the OCR window can load only it.
 const { test } = require('node:test');

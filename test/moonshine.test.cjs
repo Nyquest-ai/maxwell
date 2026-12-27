@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp.cjs'); // nothing left in %TEMP%
 // Offline Moonshine voice (0.69): the model download and its checks, the
 // microphone page's scheme and permissions, the controller's event flow with a
 // stand-in engine and microphone, and the real vendored engine. With
@@ -294,10 +295,9 @@ function wav16k(file) {
   for (let i = 0; i < m; i++) { const t = i * rate / 16000, j = Math.floor(t), f = t - j; y[i] = x[j] * (1 - f) + (x[Math.min(j + 1, n - 1)] || 0) * f; }
   return y;
 }
-const modelDir = process.env.RELAY_MOONSHINE_DIR;
-const sample = modelDir && [path.join(modelDir, 'test_wavs', '0.wav'), path.join(modelDir, '0.wav')].find(f => fs.existsSync(f));
+const { modelDir, sample, expected } = require('./moonshine-sample.cjs').moonshineSample();
 
-test('the real engine process transcribes speech in 100 ms blocks', { skip: sample ? false : 'set RELAY_MOONSHINE_DIR to a downloaded Moonshine model' }, async () => {
+test('the real engine process transcribes speech in 100 ms blocks', { skip: sample ? false : 'no Moonshine model: download one in Settings → Voice, or set RELAY_MOONSHINE_DIR' }, async () => {
   const child = fork(path.join(__dirname, '..', 'src', 'voice-engine.cjs'), [], { serialization: 'advanced', stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
   const messages = [];
   child.on('message', m => messages.push(m));
@@ -309,6 +309,6 @@ test('the real engine process transcribes speech in 100 ms blocks', { skip: samp
   child.send({ type: 'stop' });
   await new Promise(r => child.once('exit', r));
   assert.deepEqual(messages.filter(m => m.type === 'speech').map(m => m.on), [true, false]);
-  assert.deepEqual(messages.filter(m => m.type === 'text').map(m => m.text), ['Ask not what your country can do for you. Ask what you can do for your country.']);
+  assert.deepEqual(messages.filter(m => m.type === 'text').map(m => m.text), [expected]);
   assert.equal(messages.at(-1).type, 'end');
 });

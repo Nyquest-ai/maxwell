@@ -74,6 +74,7 @@ const extra = {
   '0.92.0': 'The version under the name, and a one-click Update pill. ',
   '0.93.0': 'A browser your assistants can use, and a new look for Setup. ',
   '0.93.1': 'Sites you name open in the Maxwell browser without asking again. ',
+  '0.93.2': 'Browser screenshots no longer fail when Windows is slow to draw the page. ',
   '0.79.0': 'The Maxwell folder, with shared context for every assistant. ',
   '0.78.0': 'Updates come from the current Maxwell repository. ',
   '0.77.0': 'Codex can edit projects again on Windows, and Easy Swarm checks itself. ',

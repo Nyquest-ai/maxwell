@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp.cjs'); // nothing left in %TEMP%
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

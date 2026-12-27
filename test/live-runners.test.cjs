@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp.cjs'); // nothing left in %TEMP%
 // Running live checks (0.75): results are recorded as automatic, a check that
 // cannot run here is reported without a record, and errors become a failure.
 const { test } = require('node:test');

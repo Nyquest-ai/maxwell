@@ -104,7 +104,13 @@ const STEPS = [
     const python = path.join(root, 'dist', 'test-python', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
     if (!fs.existsSync(python)) throw new Skip('No dist/test-python. Create it as in SETUP.md "File preview tests".');
     await must(await run(python, ['-B', 'test/document_reader_test.py'], log), 'Python reader tests');
-    return 'PASS';
+    // The documents, picture and video file-smoke opens (0.93.2), made fresh each run.
+    const fixtures = path.join(root, 'dist', 'fixtures'), ffmpeg = path.join(root, 'dist', 'tools', 'gambit-media', 'ffmpeg.exe');
+    fs.rmSync(fixtures, { recursive: true, force: true });
+    await must(await run(python, ['-B', 'test/file-fixtures.py', fixtures], log + '.fixtures'), 'file fixtures');
+    if (!fs.existsSync(ffmpeg)) return 'PASS · no FFmpeg, so file-smoke is skipped';
+    await must(await run(ffmpeg, ['-nostdin', '-loglevel', 'error', '-n', '-f', 'lavfi', '-i', 'color=c=blue:s=320x180:r=24:d=2', '-c:v', 'libvpx-vp9', path.join(fixtures, 'clip.webm')], log + '.clip'), 'video fixture');
+    return 'PASS · and the file-smoke fixtures';
   } },
   { name: 'build', label: 'npm run build', async run(log) {
     await must(await node(['build.cjs'], log), 'build');
@@ -114,6 +120,7 @@ const STEPS = [
     const { SMOKES, skipList } = require('./run-smokes.cjs');
     await must(await node(['tools/run-smokes.cjs'], log, { timeout: 120 * 60_000 }), 'smoke tests');
     const skipped = skipList().filter(name => SMOKES.includes(name));
+    if (!fs.existsSync(path.join(root, 'dist', 'fixtures', 'clip.webm')) && !skipped.includes('file-smoke')) skipped.push('file-smoke');
     return skipped.length ? (SMOKES.length - skipped.length) + ' pass, ' + skipped.length + ' skipped (' + skipped.join(', ') + ')' : 'all ' + SMOKES.length + ' pass';
   } },
 ];

@@ -77,6 +77,19 @@ jobs:
           if ($digest -ne '3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec') { throw "FFmpeg is $digest, not the reviewed build." }
           New-Item -ItemType Directory -Path $media -Force | Out-Null
           Copy-Item -LiteralPath $programs[0].FullName -Destination "$media\ffmpeg.exe"
+      - name: Document tools and Python for the file tests
+        # The pinned document tools from SETUP.md (not part of Setup) and the packages the
+        # Python reader tests use to write their fixtures; verify then runs file-smoke too.
+        shell: pwsh
+        run: |
+          $docs = 'dist\tools\gambit-docs'
+          python -m pip install --target $docs --only-binary=:all: --no-compile --disable-pip-version-check -q pypdf==7.3.1 pypdfium2==5.15.2 Pillow==13.0.0 xlrd==2.0.2 olefile==0.47
+          if ($LASTEXITCODE) { throw 'Document tools installation failed.' }
+          Copy-Item -LiteralPath src\legacy_office.py -Destination $docs
+          python -m venv dist\test-python
+          dist\test-python\Scripts\python.exe -m pip install --only-binary=:all: --disable-pip-version-check -q python-docx==1.2.0 python-pptx==1.0.2 openpyxl==3.1.5 reportlab==5.2.0 Pillow==13.0.0
+          if ($LASTEXITCODE) { throw 'Test packages installation failed.' }
+          "GAMBIT_READER_PYTHON=$((Get-Command python).Source)" >> $env:GITHUB_ENV
       - name: Stand-in coding CLIs for the UI tests
         # The UI tests replace every CLI run, but Maxwell lists an assistant only when
         # its program exists. where.exe stands in: it only searches for files.

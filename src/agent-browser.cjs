@@ -379,8 +379,15 @@ function createAgentBrowser({ electron, parent, push = () => {}, busy = () => fa
       // A hidden or minimized window (Maxwell in the notification area) has nothing to picture.
       const hidden = Error('Maxwell\'s window is hidden or minimized, so the page cannot be pictured. Use ' + TOOL_PREFIX + 'read instead.');
       if (!parent || parent.isDestroyed() || !parent.isVisible() || parent.isMinimized() || !shown || !bounds) throw hidden;
-      let image = await w.capturePage().catch(() => { throw hidden; });
-      if (image.isEmpty()) throw hidden;
+      // Chromium may not have drawn the view yet ("Current display surface not available"):
+      // ask it to draw and try again, a few times, before giving up.
+      let image = null;
+      for (let i = 0; i < 5 && !image; i++) {
+        const shot = await w.capturePage().catch(() => null);
+        if (shot && !shot.isEmpty()) image = shot;
+        else { w.invalidate(); await new Promise(r => setTimeout(r, 200 + i * 150)); }
+      }
+      if (!image) throw Error('Windows did not draw the page in time for a picture. Try again, or use ' + TOOL_PREFIX + 'read.');
       if (image.getSize().width > 1280) image = image.resize({ width: 1280, quality: 'good' });
       const { width, height } = image.getSize();
       return { url: w.getURL(), width, height, data: image.toJPEG(72).toString('base64') };

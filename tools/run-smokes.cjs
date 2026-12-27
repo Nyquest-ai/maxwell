@@ -10,6 +10,7 @@
 const childProcess = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 
 const SMOKES = ['smoke', 'parallel-chat-smoke', 'parallel-tools-smoke', 'extensions-smoke', 'picture-smoke', 'undo-smoke',
   'update-smoke', 'viewer-smoke', 'palette-smoke', 'preview-smoke', 'diagrams-smoke', 'voice-smoke', 'moonshine-smoke', 'memory-smoke', 'swarm-smoke', 'easy-swarm-smoke',
@@ -24,10 +25,16 @@ const SMOKES = ['smoke', 'parallel-chat-smoke', 'parallel-tools-smoke', 'extensi
   // 0.89: saved prompts, @ files, find in chat and archive.
   'daily-smoke',
   // 0.93: the assistant browser panel.
-  'agent-browser-smoke'];
+  'agent-browser-smoke',
+  // 0.93.2: file previews, with the fixtures npm run verify makes from dist/test-python (SETUP.md).
+  'file-smoke'];
 const TIMEOUT = 5 * 60_000;
 const skipList = (env = process.env) => String(env.MAXWELL_SMOKE_SKIP || '').split(',').map(s => s.trim()).filter(Boolean);
 const root = path.resolve(__dirname, '..');
+const fixtures = path.join(root, 'dist', 'fixtures');
+const testPython = path.join(root, 'dist', 'test-python', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+// The Python Maxwell reads documents with: Codex's, as for users, else the test environment.
+const codexPython = path.join(os.homedir(), '.cache', 'codex-runtimes', 'codex-primary-runtime', 'dependencies', 'python', 'python.exe');
 
 function options(argv) {
   const at = argv.indexOf('--filter');
@@ -42,12 +49,28 @@ function builtVersion() {
   return JSON.parse(require('@electron/asar').extractFile(archive, 'package.json')).version;
 }
 
+// Each smoke test gets its own temporary folder (its profile, projects and logs),
+// removed when it ends, so a run leaves nothing in %TEMP%. Folders an earlier run
+// could not remove (a file still open) go once they are an hour old.
+function sweepTemp(now = Date.now()) {
+  for (const name of fs.readdirSync(os.tmpdir())) {
+    if (!/^maxwell-smoke-[a-z-]+-[A-Za-z0-9]{6}$/.test(name)) continue;
+    const full = path.join(os.tmpdir(), name);
+    try { if (now - fs.statSync(full).mtimeMs > 3600_000) fs.rmSync(full, { recursive: true, force: true }); } catch { /* still in use */ }
+  }
+}
+
 function runOne(electron, name, source, log) {
   return new Promise(resolve => {
     const started = Date.now();
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'maxwell-smoke-' + name + '-'));
     // undo-smoke commits from Maxwell's review window, so git needs a name.
     const env = { ...process.env, GIT_AUTHOR_NAME: 'Gambit Smoke', GIT_AUTHOR_EMAIL: 'smoke@example.invalid',
-      GIT_COMMITTER_NAME: 'Gambit Smoke', GIT_COMMITTER_EMAIL: 'smoke@example.invalid' };
+      GIT_COMMITTER_NAME: 'Gambit Smoke', GIT_COMMITTER_EMAIL: 'smoke@example.invalid', TEMP: temp, TMP: temp, TMPDIR: temp };
+    if (name === 'file-smoke') {
+      env.GAMBIT_FIXTURES = fixtures;
+      if (!env.GAMBIT_READER_PYTHON && !fs.existsSync(codexPython)) env.GAMBIT_READER_PYTHON = testPython;
+    }
     delete env.ELECTRON_RUN_AS_NODE;
     const child = childProcess.spawn(electron, [path.join('test', name + '.cjs'), ...(source ? [] : ['--archive'])],
       { cwd: root, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -66,6 +89,7 @@ function runOne(electron, name, source, log) {
     child.on('close', code => {
       clearTimeout(timer);
       out.end();
+      try { fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* swept on a later run */ }
       resolve({ name, ok: code === 0 && !timedOut, code, timedOut, seconds: (Date.now() - started) / 1000, tail });
     });
   });
@@ -74,6 +98,7 @@ function runOne(electron, name, source, log) {
 async function main() {
   const { filter, source } = options(process.argv.slice(2));
   const names = SMOKES.filter(name => name.includes(filter));
+  sweepTemp();
   if (!names.length) throw new Error('No smoke test matches "' + filter + '".');
   for (const name of names) if (!fs.existsSync(path.join(root, 'test', name + '.cjs'))) throw new Error('Missing test/' + name + '.cjs');
   if (!source) {
@@ -90,6 +115,7 @@ async function main() {
   for (const name of skip) if (!SMOKES.includes(name)) throw new Error('MAXWELL_SMOKE_SKIP names an unknown smoke test: ' + name);
   for (const name of names) {
     if (skip.includes(name)) { console.log('SKIP ' + name.padEnd(22) + '  (MAXWELL_SMOKE_SKIP)'); continue; }
+    if (name === 'file-smoke' && !fs.existsSync(path.join(fixtures, 'clip.webm'))) { console.log('SKIP ' + name.padEnd(22) + '  (no dist/fixtures: create dist/test-python as in SETUP.md and run npm run verify)'); continue; }
     const result = await runOne(electron, name, source, path.join(logs, name + '.log'));
     results.push(result);
     console.log((result.ok ? 'PASS ' : 'FAIL ') + name.padEnd(22) + result.seconds.toFixed(1).padStart(7) + ' s' +

@@ -1,6 +1,6 @@
 # Build Maxwell on Windows
 
-The local v0.93.1 installer has a new dark look (one page, then a progress bar; an update shows only a small card) and adds the Maxwell browser your assistants can use, and includes 0.50.0 to 0.92.0 (the version under the name and the Update pill). From 0.20.0, use **Settings → Updates**; from 0.47.0, **Update now** installs and reopens the app without any Setup pages. Otherwise close the app and run `Maxwell-Setup-0.93.1-x64.exe` to install it or update any installed Gambit from 0.17.2. Releases also carry the same installer as `Nyquest-Maxwell-Setup-0.93.1-x64.exe` and `Gambit-Setup-0.83.0-x64.exe`, the names that Nyquest Maxwell 0.48.0 to 0.62.0 and Gambit 0.47.0 and earlier look for.
+The local v0.93.2 installer has a new dark look (one page, then a progress bar; an update shows only a small card) and adds the Maxwell browser your assistants can use, and includes 0.50.0 to 0.92.0 (the version under the name and the Update pill). From 0.20.0, use **Settings → Updates**; from 0.47.0, **Update now** installs and reopens the app without any Setup pages. Otherwise close the app and run `Maxwell-Setup-0.93.2-x64.exe` to install it or update any installed Gambit from 0.17.2. Releases also carry the same installer as `Nyquest-Maxwell-Setup-0.93.2-x64.exe` and `Gambit-Setup-0.83.0-x64.exe`, the names that Nyquest Maxwell 0.48.0 to 0.62.0 and Gambit 0.47.0 and earlier look for.
 
 For a portable build, extract the entire [Windows test ZIP](https://github.com/Nyquest-ai/maxwell/releases) to a new folder and follow [the second PC checklist](START-HERE.txt). You can run the app without a Node.js installation. Keep the extracted folders together.
 
@@ -95,7 +95,7 @@ Run from the repository root. The Node suite uses synthetic requests, temporary 
 node --test --test-concurrency=1 test/*.test.cjs
 ~~~
 
-Before a release, `npm.cmd run verify` runs every check in order: the release files agree on the version, `npm run check`, the unit tests with a coverage report, the Python reader tests (skipped without `dist\test-python`; `-- --strict` makes a skip fail), a fresh build and all packaged UI smoke tests. Logs go to `dist\verify-logs`. A passing run on a clean tree is recorded there, and `tools\prepare-installer.cjs` refuses to prepare an installer without one for the same commit and version. `-- --only unit,smokes` reruns single steps but does not count for a release.
+Before a release, `npm.cmd run verify` runs every check in order: the release files agree on the version, `npm run check`, the unit tests with a coverage report, the Python reader tests and the file-smoke fixtures (skipped without `dist\test-python`; `-- --strict` makes a skip fail), a fresh build and all packaged UI smoke tests, including `file-smoke` when the fixtures exist. Each smoke test runs with its own temporary folder, removed when it ends, and the unit tests that write temporary files use `test/own-temp.cjs`, so a run leaves nothing in `%TEMP%`. The real Moonshine voice tests use the model Maxwell downloaded on this PC (Settings → Voice) with a sentence spoken by the Windows voice, or `RELAY_MOONSHINE_DIR`. The release workflow prepares the same document tools and test Python, so GitHub runs these too. Logs go to `dist\verify-logs`. A passing run on a clean tree is recorded there, and `tools\prepare-installer.cjs` refuses to prepare an installer without one for the same commit and version. `-- --only unit,smokes` reruns single steps but does not count for a release.
 
 For packaged UI checks, use a temporary test profile through each harness. The main walkthrough requires local Codex and Antigravity installations for discovery. The media test uses simulated Gemini pages with the pinned FFmpeg binary. The terminal test expects Node under `%ProgramFiles%\nodejs`.
 
@@ -115,7 +115,7 @@ $electron = '.\node_modules\.bin\electron.cmd'
 
 ### File preview tests
 
-After staging the reader and media helpers, create a test-only Python environment and synthetic fixtures. Use a fresh `dist\fixtures` directory.
+After staging the reader and media helpers, create a test-only Python environment. `npm run verify` then makes fresh fixtures in `dist\fixtures` and runs `file-smoke` with the other UI tests (0.93.2). Codex's Python works for the environment if you have no other Python 3.12: `& $readerPython -m venv .\dist\test-python`. The steps below make the fixtures and run the test by hand.
 
 ~~~powershell
 py -3.12 -m venv .\dist\test-python

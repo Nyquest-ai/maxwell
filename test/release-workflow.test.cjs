@@ -1,4 +1,5 @@
 'use strict';
+require('./own-temp.cjs'); // nothing left in %TEMP%
 // The release workflow (0.70) publishes only from a pushed tag, pins what it
 // downloads, keeps signing off until SignPath is configured, and the checksum
 // file it writes is the one publish-release and the updater read.
