@@ -51,8 +51,19 @@ function createNotifier({ win, host, Notification, send }) {
       if (chat.failure) show('fail:' + value.request, 'Reply failed · ' + chatName, who + ' did not finish. Open the chat to see why.', value.uuid);
       else show('done:' + value.request, 'Reply ready · ' + chatName, who + ' finished replying.', value.uuid);
     } else if (name === 'extensionReview' && value.request) {
-      show('review:' + value.request + ':' + (value.ticket || ''), 'Approval needed · ' + chatName,
-        (labels[chat.id] || 'The assistant') + ' is waiting for you to approve a tool call.', value.uuid);
+      // Blocked alerts (0.94): say what kind of action waits, never the command or address.
+      const review = host.extensions?.reviewFor?.(value.uuid);
+      const ticket = review?.ticket || value.ticket || '';
+      const why = review ? require('./board.cjs').reason(review, { secret: false }) : (labels[chat.id] || 'The assistant') + ' wants to use a tool';
+      show('review:' + value.request + ':' + ticket, 'Approval needed · ' + chatName, why + '. Open the chat or the Board to answer.', value.uuid);
+      // Approvals expire after 3 minutes. Remind once, a minute before, if it still waits.
+      if (review?.expiresAt && ticket) {
+        const left = review.expiresAt - Date.now() - 60_000;
+        if (left > 5_000) setTimeout(() => {
+          if (!enabled() || win.isDestroyed() || host.extensions?.reviewFor?.(value.uuid)?.ticket !== ticket || watching(value.uuid)) return;
+          show('remind:' + ticket, 'Still waiting · ' + chatName, why + '. It is declined automatically in about a minute.', value.uuid);
+        }, left).unref?.();
+      }
     }
   };
 }

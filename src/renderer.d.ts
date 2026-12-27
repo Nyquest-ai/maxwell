@@ -50,6 +50,7 @@ declare const extensionUI: { action(op: string, arg?: string): Promise<any>; rev
 declare const colabUI: any;
 declare const spendUI: any;
 declare const branchUI: any;
+declare const boardUI: any;
 declare const telegramUI: any;
 declare const scheduleUI: any;
 declare const browserWorkspace: any;

@@ -76,6 +76,7 @@ function trayMenu(chats, { quickKey = true, quickEntry = true, startWithWindows 
   items.push({ label: 'Quick entry', action: 'quick', ...(quickKey && quickEntry && { accelerator: 'Ctrl+Alt+M' }) },
     { label: 'New chat', action: 'new', ...(quickKey && !quickEntry && { accelerator: 'Ctrl+Alt+M' }) },
     { label: 'Open Maxwell', action: 'open' },
+    { label: 'Board · every agent at a glance', action: 'board' },
     { type: 'separator' },
     { label: 'Keep running when the window is closed', type: 'checkbox', checked: closeToTray, action: 'closeToTray' },
     { label: 'Start with Windows', type: 'checkbox', checked: startWithWindows, enabled: packaged, action: 'startWithWindows' },
@@ -120,6 +121,7 @@ function createShell({ electron, win, host, icon, send, quickInfo }) {
     if (item.action === 'open') show();
     else if (item.action === 'new') { show(); send('quickAsk'); }
     else if (item.action === 'quick') quickEntry().show();
+    else if (item.action === 'board') { show(); send('openBoard'); }
     else if (item.action === 'quit') quit();
     else if (item.action === 'closeToTray') setPref('closeToTray', !closesToTray(prefs()));
     else if (item.action === 'startWithWindows') setPref('startWithWindows', prefs().startWithWindows !== true);

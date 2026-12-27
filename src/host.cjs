@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID, createHash } = require('node:crypto');
-const { labels, providers, agents, contextCaps, capFor, estimateTokens, initial, current, thread, start, finish, restore, packet, summarize, markdown } = require('./core.cjs');
+const { labels, providers, agents, contextCaps, capFor, estimateTokens, initial, current, thread, start, finish, withSteers, restore, packet, summarize, markdown } = require('./core.cjs');
 const workspace = require('./workspace.cjs');
 const swarm = require('./swarm.cjs');
 const studio = require('./studio.cjs');
@@ -15,6 +15,7 @@ const costs = require('./costs.cjs');
 const crashLog = require('./crash-log.cjs');
 const liveChecks = require('./live-checks.cjs');
 const worktrees = require('./worktrees.cjs');
+const pullRequest = require('./pull-request.cjs');
 const telegram = require('./telegram.cjs');
 const schedules = require('./schedules.cjs');
 const { defaults, apiModels, apiEfforts } = require('./api.cjs');
@@ -401,7 +402,7 @@ class Host {
     // The Create downloads folder's name (0.74): Maxwell, or an existing Gambit folder kept from before.
     const mediaFolder = this.mediaDir ? path.basename(this.mediaDir) : 'Maxwell';
     return { ...workspace.view(this),version,prefs, prompts:this.db.prompts||[], bookmarks:require('./marks.cjs').bookmarks(this.db.threads), configs, mediaFolder, maxwellRoot: workspace.root(this), shared: this.sharedView(), list, connections, chat, previews:this.previewList?.(rawChat.uuid)||[], memory:workspace.memory(this.db,rawChat).text.length, ...access, edits: access.accessLevel!=='read',
-      stream:job?.stream||'',status:job?.status||'',review:this.extensions.reviewFor?.(active)||null,exclusive:!!this.exclusive,
+      stream:job?.stream||'',status:job?.status||'',steerable:this.steerable(active),review:this.extensions.reviewFor?.(active)||null,exclusive:!!this.exclusive,
       colab:colabUsage.status(this), update:this.update?.found?.newer?{version:this.update.found.version}:null, updateFailed:this.updateFailed||null,
       updated:this.updated?{...this.updated,items:whatsNew.version===this.updated.version?whatsNew.items:[]}:null,
       mcp:this.extensions.summary(), media: studio.mediaStatus(this), usage: summarize(this.db, this.meters), running: !!this.active, labels,
@@ -604,7 +605,7 @@ class Host {
     if(p.projectVersion)chat.projectSeen=p.projectVersion;
     try { this.save(); } catch (e) { this.db = before; throw e; }
     const undo=(agent||apiEdits)&&allowEdits&&!!chat.folder&&!contextOnly&&this.db.prefs.checkpoints!==false;
-    const job={...token,id,controller,stream:'',status:'',folder:undo?cwd:'',editing};
+    const job={...token,id,controller,stream:'',status:'',folder:undo?cwd:'',editing,steering:{}};
     this.jobs.set(uuid,job);
     const progress=(kind,text)=>{
       if(this.jobs.get(uuid)!==job||controller.signal.aborted||typeof text!=='string')return;
@@ -638,6 +639,8 @@ class Host {
         ...(this.db.prefs.showReasoning===true && {reasoning:true}),
         ...((!agent||id==='antigravity'||id==='opencode') && p.documents?.length && {documents:this.readDocuments(chat,tool,contextOnly,p.documents)}),
         ...(agent && p.native && {session:p.native.resume?{mode:'resume',id:p.native.resume,...(p.native.fork&&{fork:true})}:{mode:'new',...(id==='claude'&&{id:randomUUID()})}}),
+        // Steering (0.94): Claude Code and OpenCode set steering.send while their reply can take a message.
+        ...((id==='claude'||id==='opencode')&&!review&&!p.agentOptions?.cloud&&{steering:job.steering}),
         signal: controller.signal, onDelta: text => progress('delta',text), onStatus: s => progress('status',s) };
       let toolbox;
       try {
@@ -839,6 +842,37 @@ class Host {
     if(op==='interrupt')job.controller.abort();
     return {view:this.view()};
   }
+  // Steer (0.94): put a message into the running reply, for assistants that take one mid-turn
+  // (Claude Code and OpenCode). Otherwise, or once that reply has ended, it sends next instead.
+  async steer(data){
+    const chat=this.db.threads.find(t=>t.uuid===data?.uuid);
+    check(chat,'Chat not found.');
+    const text=field(data.text,16000).trim();
+    check(text,'Write your update first.');
+    const job=this.jobs.get(chat.uuid);
+    check(job&&chat.pending,'Nothing is running in this chat. Send the message instead.');
+    const request=chat.pending.request,at=chat.pending.at;
+    let ok=false;
+    if(typeof job.steering?.send==='function'){try{ok=await job.steering.send(text)===true;}catch{ok=false;}}
+    const live=this.db.threads.find(t=>t.uuid===data.uuid);
+    if(ok&&live){
+      const entry={text,at:Date.now()};
+      if(live.pending?.request===request)(live.pending.steers||=[]).push(entry);
+      else{
+        // The reply finished while the message went in, and it was answered in that reply.
+        const turn=live.turns.at(-1);
+        if(turn?.at===at){turn.question=withSteers(turn.question,[entry]);turn.steered=(turn.steered||0)+1;}
+      }
+      if(live.draft===text)live.draft='';
+      this.save();
+      this.push('refresh',{uuid:live.uuid});
+      return {steered:true,view:this.view()};
+    }
+    if(live?.pending?.request===request&&this.jobs.has(live.uuid))return {...this.followUp('queue',{uuid:live.uuid,text}),steered:false};
+    return {steered:false,ended:true,text,view:this.view()};
+  }
+  // Whether the open chat's reply takes steering now (0.94).
+  steerable(uuid){return typeof this.jobs.get(uuid)?.steering?.send==='function';}
   interruptPrompt(i,files){
     return ['I stopped your reply to my previous request so I can add something.',
       'My previous request:\n'+i.question,
@@ -936,7 +970,23 @@ class Host {
       if (op === 'branchMerge') {
         check(!busy(wt.root) && !busy(wt.path), 'Wait for replies editing this project to finish before merging.');
         const result = await worktrees.merge(wt, { message: data.message });
+        // The Board (0.94) moves a merged branch out of Ready to review.
+        const merged = this.db.threads.find(t => t.uuid === data.uuid);
+        if (result.merged && merged?.worktree?.path === wt.path) { merged.worktree.merged = { at: Date.now(), hash: String(result.hash || '').slice(0, 40) }; this.save(); }
         return { result, view: this.view(), status: await worktrees.status(wt).catch(() => null) };
+      }
+      // Pull request (0.94): preview changes nothing; open asks first, commits, pushes the branch and opens it.
+      if (op === 'branchPrPreview') {
+        const info = await pullRequest.preview(wt);
+        return { info, title: String(chat.title || 'Maxwell changes').slice(0, 240), body: pullRequest.describe(chat, info, labels) };
+      }
+      if (op === 'branchPr') {
+        check(data.confirm === true, 'Confirm before pushing the branch.');
+        check(!busy(wt.path), 'Wait for the reply to finish first.');
+        const result = await pullRequest.open(wt, { title: field(data.title, 240), body: field(data.body, 60000), message: field(data.message, 4000), draft: data.draft === true });
+        const target = this.db.threads.find(t => t.uuid === data.uuid);
+        if (target?.worktree?.path === wt.path && result.pushed) { target.worktree.pr = { ...(result.url && { url: result.url }), at: Date.now() }; this.save(); }
+        return { result, view: this.view() };
       }
       check(!busy(wt.path), 'Wait for the reply to finish first.');
       const discard = op === 'branchDiscard';
@@ -1071,11 +1121,15 @@ class Host {
     // keep working. Settings also work during a swarm, plan or media job.
     const waits=['switch','selection','delete','folder','attachChat','chatFolderAdd','chatFolderRemove','edits','agentOptions','compactChat','compactClear','checkpointRevert','checkpointCommit','readerSnapshot','checkChat',
       'projectUse','projectRoot','projectDetach','projectCreate','manual'];
-    const appWide=['prefs','theme','telegramSettings','spendSettings','scheduleSave','scheduleDelete','inbox','inboxRead','sharedApprove','linkTarget','draft','queue','queueClear','interrupt','projectMemory','projectMemorySave','swarmPrefs','promptSave','promptDelete','archive','keepChat','bookmark','tags'];
+    const appWide=['prefs','theme','telegramSettings','spendSettings','scheduleSave','scheduleDelete','inbox','inboxRead','sharedApprove','linkTarget','draft','queue','queueClear','interrupt','steer','board','boardDecide','projectMemory','projectMemorySave','swarmPrefs','promptSave','promptDelete','archive','keepChat','bookmark','tags'];
     check(!this.lock && (!this.exclusive||appWide.includes(op)), 'Finish or stop the current request first. Settings and themes still work.');
     check(!(waits.includes(op)&&this.jobs.has(chat.uuid)), 'Finish or stop this reply first. Everything else works while it runs.');
     check(!(waits.includes(op)&&this.swarming?.chat===chat.uuid), 'This chat is running a swarm. Open another chat to keep working, or stop the swarm.');
     if (op === 'queue' || op === 'queueClear' || op === 'interrupt') return this.followUp(op, data);
+    if (op === 'steer') return this.steer(data);
+    // The Board (0.94): every agent at a glance, and approvals answered from it.
+    if (op === 'board') return require('./board.cjs').items(this);
+    if (op === 'boardDecide') { this.extensions.decideFor({ uuid: data?.uuid, ticket: data?.ticket, allow: data?.allow === true }); return require('./board.cjs').items(this); }
     // Per-project memory: read or replace the notes for the open chat's folder.
     if (op === 'projectMemory') { const m = workspace.memory(this.db, chat); check(m.key, 'Choose a project folder first.'); return { text: m.text, name: m.name, updated: m.updated, limit: workspace.MEMORY_LIMIT }; }
     if (op === 'swarmPrefs') { const saved = swarm.savePrefs(this, data); this.save(); return saved; }
@@ -1196,7 +1250,7 @@ class Host {
       }
       catch (error) { return { worktree: chat.worktree, error: error.message }; }
     }
-    if (op === 'branchCreate' || op === 'branchMerge' || op === 'branchKeep' || op === 'branchDiscard') return this.branchCommand(op, data);
+    if (op === 'branchCreate' || op === 'branchMerge' || op === 'branchKeep' || op === 'branchDiscard' || op === 'branchPrPreview' || op === 'branchPr') return this.branchCommand(op, data);
     if (op === 'inbox') return { items: inbox.items(this) };
     if (op === 'compareStart') { const r = await compare.start(this, data); return { ...r, view: this.view() }; }
     if (op === 'compareView') return compare.view(this, data);

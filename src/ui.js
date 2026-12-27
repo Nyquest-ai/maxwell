@@ -87,7 +87,7 @@ function resize() {
   box.style.height=Math.min(180,Math.max(66,box.scrollHeight))+'px';
   const b=$('[data-do="send"]');
   if(b) b.disabled=!box.value.trim() || sending;
-  for(const f of [$('[data-do="queueSend"]'),$('[data-do="interrupt"]')])if(f)f.disabled=!box.value.trim();
+  for(const f of [$('[data-do="queueSend"]'),$('[data-do="interrupt"]'),$('[data-do="steer"]')])if(f)f.disabled=!box.value.trim();
   if(!state)return;
   const caption=$('#caption');
   const animation=b&&!sending&&animationIntent(box.value,state.chat);
@@ -293,6 +293,7 @@ function sidebar() {
   $('#nav').innerHTML=btn('new','plus','New chat <kbd>Ctrl N</kbd>','primary')+
     btn('palette','search','Search <kbd>Ctrl K</kbd>')+
     btn('inbox','inbox','Inbox'+(state.inbox?'<small id="inboxBadge">'+state.inbox+'</small>':''),state.inbox?'selected':'')+
+    btn('board','grid','Board <kbd>Ctrl B</kbd>','','Every agent at a glance: needs you, working, ready to review, done')+
     btn('projects','folders','Projects'+(state.project?'<small class="ell">'+esc(state.project.name)+'</small>':'<kbd>Ctrl P</kbd>'))+
     btn('swarm','swarm','Swarm'+(swarmActive()?'<small id="swarmBadge">Live</small>':'<kbd>Ctrl G</kbd>'),swarmActive()?'selected':'')+
     btn('navMore','down',more?'Less':'More','navMore'+(more?' open':''),'Show or hide more places')+
@@ -477,6 +478,11 @@ function accessDialog(c){
     </select></label>`,btn('dismiss','','Cancel','outline')+btn('saveAccess','shield','Save access','primary', '',c.uuid));
   $('#accessDefault').dataset.folder=c.folder;
 }
+// The running request with any messages steered into it (0.94), as core.cjs withSteers saves it.
+const STEER_MARK='— Added while it was working —';
+function pendingQuestion(p){return (p.question||'')+(Array.isArray(p.steers)?p.steers.map(s=>'\n\n'+STEER_MARK+'\n'+s.text).join(''):'');}
+// Claude Code and OpenCode take a message into a running reply (0.94); the others queue it.
+function canSteer(){return !!state?.running&&!state.exclusive&&!swarmHere()&&(state.steerable||['claude','opencode'].includes(state.chat.pending?.id||state.chat.id));}
 function composer() {
   const c=state.chat, id=c.id, running=state.running;
   const followUp=running&&!state.exclusive&&!swarmHere();
@@ -507,7 +513,8 @@ function composer() {
     (projectCapable(id)?btn('edits',state.edits?'edit':'shield',accessLabel[state.accessLevel]||'Read only','permission','Change agent access · '+(accessLabel[state.accessLevel]||'Read only')):'')+
     optionsButton(c)+
     '<span class="grow"></span>'+(agents.includes(id)?mini('terminal','terminal','Open '+metalabel(id)+' in a terminal, for anything interactive. Ctrl + ` opens PowerShell'):'')+
-    (followUp?btn('queueSend','clock','<span>Send next</span>','followUp','Send after this reply finishes · Enter')+btn('interrupt','hand','<span>Stop &amp; send</span>','followUp','Stop this reply and send your update with what it has done so far'):'')+
+    (followUp&&canSteer()?btn('steer','right','<span>Steer</span>','followUp','Add this to the reply while it works, without stopping it · Enter'):'')+
+    (followUp?btn('queueSend','clock',canSteer()?'':'<span>Send next</span>','followUp'+(canSteer()?' compact':''),'Send next · after this reply finishes'+(canSteer()?'':' · Enter'))+btn('interrupt','hand',canSteer()?'':'<span>Stop &amp; send</span>','followUp'+(canSteer()?' compact':''),'Stop & send · stop this reply and send your update with what it has done so far'):'')+
     (running?btn('stop','stop','','send stop','Stop reply'):btn('send','up','','send primary','Send message'));
   notices();
   resize();
@@ -877,12 +884,15 @@ function transcript(jump) {
       slot.dataset.request=c.pending.request;
       const t=c.pending;
       slot.innerHTML=`${n&&prevId!==t.id?'<div class="bridge">'+icon('hand',15)+' Continued with '+metalabel(t.id)+'</div>':''}
-        <article id="turn-${n}"><div class="question">${esc(t.question)}</div>
+        <article id="turn-${n}"><div class="question">${esc(pendingQuestion(t))}</div>
         <div class="speaker">${logo(t.id,24)}<b>${metalabel(t.id)}</b> <span class="ell">${esc(t.model||'')}${t.effort?' · '+esc(levelName(t.effort))+' effort':''}${t.tool?' · '+esc(apiInfo(t.id,t.tool)?.title):''}</span><small>${t.at?shortTime(t.at):''}</small></div>
         <div id="streaming"></div><div id="working" role="status">${esc(state.status||'Working…')}</div></article>`;
       wrap.append(slot);
     }
     renderStreamNow();
+    // Messages steered into the reply (0.94) appear under the question as they go in.
+    const q=wrap.querySelector(':scope > .pending-slot .question'),shown=pendingQuestion(c.pending);
+    if(q&&q.textContent!==shown)q.textContent=shown;
     const w=$('#working');
     if(w)w.textContent=state.status||'Working…';
   } else if(pendingSlot) {
@@ -1193,7 +1203,7 @@ function preferences() {
 const SHORTCUTS=[
   ['Chats',[['Ctrl + N','New chat'],['Ctrl + Shift + N','New temporary chat'],['Ctrl + Tab · Ctrl + Shift + Tab','Next or previous tab'],['Ctrl + 1 … 9','Go to a tab'],['Ctrl + W','Close the tab'],['Ctrl + F','Find in this chat'],['Ctrl + K','Search chats and run commands']]],
   ['Message box',[['Enter · Shift + Enter','Send · new line'],['/','Saved prompts and commands'],['@','Attach a project file'],['Ctrl + Shift + Space','Voice input']]],
-  ['Open',[['Ctrl + P','Projects'],['Ctrl + O','Files'],['Ctrl + G','Swarm'],['Ctrl + J','Tool library'],['Ctrl + Shift + M','Plugins & MCP'],['Ctrl + Shift + B','Browser'],['Ctrl + `','PowerShell'],['Ctrl + /','This list']]],
+  ['Open',[['Ctrl + P','Projects'],['Ctrl + O','Files'],['Ctrl + G','Swarm'],['Ctrl + J','Tool library'],['Ctrl + Shift + M','Plugins & MCP'],['Ctrl + B','Board'],['Ctrl + Shift + B','Browser'],['Ctrl + `','PowerShell'],['Ctrl + /','This list']]],
   ['Window',[['Ctrl + plus · Ctrl + minus · Ctrl + 0','Zoom in, out, reset'],['Ctrl + Alt + M','Quick entry: ask from any app (or open Maxwell on a new message)'],['Ctrl + Q','Quit Maxwell']]]];
 function shortcutsSheet(){
   modal('Keyboard shortcuts','<div class="shortcutSheet">'+SHORTCUTS.map(([group,rows])=>'<section><h3>'+esc(group)+'</h3><dl>'+rows.map(([k,v])=>'<dt>'+k.split(' · ').map(x=>'<kbd>'+esc(x)+'</kbd>').join(' ')+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl></section>').join('')+'</div>',btn('dismiss','','Done','primary'),true);
@@ -1419,6 +1429,15 @@ async function act(op,arg='') {
     box.value='';resize();draw(r.view);
     return say(op==='queueSend'?'Sends after this reply finishes.':'Stopping. Your update sends next.');
   }
+  if(op==='steer'){
+    const text=box.value.trim(),uuid=state.chat.uuid;
+    if(!text)return;
+    const r=await call('steer',{uuid,text});
+    box.value='';resize();draw(r.view);
+    if(r.steered)return say('Added to the reply while it works.');
+    if(r.ended){box.value=r.text;resize();saveDraft();return say('The reply had already finished. Your message is back in the box to send.');}
+    return say('It could not take that in right now, so it sends after this reply finishes.');
+  }
   if(op==='queueClear'){
     const r=await call('queueClear',{uuid:state.chat.uuid});
     draw(r.view);box.value=(box.value.trim()?box.value+'\n\n':'')+r.text;resize();box.focus();
@@ -1432,11 +1451,11 @@ async function act(op,arg='') {
   const waits=['optionToggle','folder','setFolder','clearFolder','chatFolderAdd','chatFolderRemove','edits','saveAccess','saveAgentOptions','runCodexReview','sendClaudeCloud','choose','remove','delete','compactChat','compactClear',
     'diffRevert','diffCommit','manual','readerBuild','retryContext','chatOnly','checkFix','pickModel','pickEffort'];
   const appWide=['palette','paletteGo','prefs','savePrefs','themes','saveTheme','sampleTheme','updates','updateCheck','updateSave','updateDownload','updateFolder','updateInstall','updateNow','updatePill','whatsNew',
-    'dismissUpdated','telegram','telegramFind','telegramPick','telegramTest','telegramSave','inbox','inboxRead','usage','spending','spendSave',
+    'dismissUpdated','telegram','telegramFind','telegramPick','telegramTest','telegramSave','inbox','inboxRead','board','boardOpen','boardAllow','boardDecline','boardStop','boardBranch','boardSteer','boardSteerSend','usage','spending','spendSave',
     'diagnostics','copyDiagnostics','clearDiagnostics','oldProfileRemove','oldProfileRemoveNow','liveChecks','liveCheck','liveChecksCopy','liveCheckRun','liveChecksAll','gather','gatherScan','gatherGo','gatherImports','gatherShortcuts','gatherShortcutsNow','gatherRestore','gatherCleanAll','gatherCleanNone','gatherClean','gatherCleanBack','gatherCleanupNow','panelTab','panelSort','panelFold','panelPick','panelPickOne','panelPickGroup','panelPickAll','panelPickNone','panelDelete','panelDeleteNow','panelArchive','showChats','maxwellFolder','maxwellShared','sharedReview','sharedUse','sharedOff','guide','schedules','scheduleNew','scheduleEdit','scheduleSave','scheduleOpen','scheduleDelete',
     'scheduleDeleteConfirm','copyReply','search','match','chatList','menu','export','connect','previewOpen','previewReload','previewShot','voice','voiceModelRemove','ocrLanguagesRemove','memory','rememberReply','saveMemory','prompts','promptNew','promptEdit','promptSave','promptDelete','promptFrom','promptUse','archiveChat','unarchiveChat','find','zoomIn','zoomOut','zoomReset','keepChat','shortcuts','abShow','abGo','abBack','abReload','abPause','abAllow','abClose','bookmarkTurn','tags','tagAdd','tagsSave','exportHtml','exportPdf'];
   if(sending||preparing)throw Error('Wait a moment while the message is sent.');
-  if(swarmHere()&&[...waits,'send','confirm','queueSend','interrupt','retry'].includes(op))throw Error('This chat is running a swarm. Open another chat to keep working, or stop the swarm.');
+  if(swarmHere()&&[...waits,'send','confirm','queueSend','interrupt','steer','retry'].includes(op))throw Error('This chat is running a swarm. Open another chat to keep working, or stop the swarm.');
   if(state.running&&parallel&&waits.includes(op))throw Error('Finish or stop this reply first. Use Stop & send to change direction.');
   if(state.running&&!parallel&&!appWide.includes(op))throw Error('Finish or stop the current request first. Settings and themes still work.');
   const c=state.chat, id=c.id;
@@ -1581,6 +1600,8 @@ async function act(op,arg='') {
     case 'spending': return spendUI.panel();
     case 'worktree': return branchUI.open();
     case 'inbox': return inboxUI.open();
+    case 'board': return boardUI.open();
+    case 'boardOpen':case 'boardAllow':case 'boardDecline':case 'boardStop':case 'boardBranch':case 'boardSteer':case 'boardSteerSend': return boardUI.act(op,arg);
     case 'palette': return paletteUI.open();
     case 'paletteGo': return paletteUI.go(arg);
     case 'inboxRead': await change('inboxRead'); return inboxUI.open();
@@ -1591,7 +1612,8 @@ async function act(op,arg='') {
     case 'telegramPick': return telegramUI.pick(arg);
     case 'telegramTest': return telegramUI.test();
     case 'telegramSave': return telegramUI.save();
-    case 'branchCreate':case 'branchMerge':case 'branchKeep':case 'branchDiscard':case 'branchDiscardConfirm': return branchUI.act(op);
+    case 'branchCreate':case 'branchMerge':case 'branchKeep':case 'branchDiscard':case 'branchDiscardConfirm':case 'branchPr':case 'branchPrSend': return branchUI.act(op);
+    case 'branchPrLink': return call('openExternal',arg);
     case 'spendSave': return spendUI.save();
     case 'diagnostics': return showDiagnostics();
     case 'oldProfileRemove':
@@ -2088,6 +2110,7 @@ document.addEventListener('keydown',e=>{
   if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='q'){e.preventDefault();invoke('quit');return;}
   if(e.ctrlKey&&e.key.toLowerCase()==='p'){e.preventDefault();invoke('projects');return;}
   if(e.ctrlKey&&e.shiftKey&&e.key.toLowerCase()==='b'){e.preventDefault();invoke('sites');return;}
+  if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='b'){e.preventDefault();invoke('board');return;}
   if(e.ctrlKey&&e.shiftKey&&e.key.toLowerCase()==='m'){e.preventDefault();invoke('extensions');return;}
   if(e.ctrlKey&&e.shiftKey&&e.code==='Space'){e.preventDefault();invoke('voice');return;}
   if(e.ctrlKey&&e.key.toLowerCase()==='o'){e.preventDefault();invoke('files');return;}
@@ -2097,7 +2120,7 @@ document.addEventListener('keydown',e=>{
   if(e.ctrlKey&&e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='n'){e.preventDefault();invoke('newTemporary');return;}
   if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&(e.key==='/'||e.code==='Slash')){e.preventDefault();invoke('shortcuts');return;}
   if(e.ctrlKey&&['k','n'].includes(e.key.toLowerCase())){e.preventDefault();invoke(e.key.toLowerCase()==='k'?'palette':'new');}
-  if(e.target===box&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();invoke(state?.running&&!state.exclusive&&!swarmHere()?'queueSend':'send');}
+  if(e.target===box&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();invoke(state?.running&&!state.exclusive&&!swarmHere()?(canSteer()?'steer':'queueSend'):'send');}
 });
 box.addEventListener('input',()=>{clearTimeout(timer);resize();timer=setTimeout(saveDraft,600);});
 box.addEventListener('blur',saveDraft);
@@ -2197,6 +2220,7 @@ window.relay.onEvent((key,value)=>{
     return;
   }
   if(key==='zoom'){say('Zoom '+value+'%');const z=document.getElementById('zoomNow');if(z)z.textContent=value+'%';return;}
+  if(key==='openBoard'){const go=()=>state?boardUI.open().catch(e=>say(e.message)):setTimeout(go,200);go();return;}
   if(key==='openChat'&&state){if(value?.uuid&&value.uuid!==state.chat.uuid)invoke('open',value.uuid);return;}
   if(key==='colabIdle'&&state){say('Colab: no cell has run for '+value.minutes+' minutes. Release the runtime in Colab if you are done.');return;}
   if(key==='colabIdleOpen'&&state){colabUI.panel();return;}
@@ -2260,11 +2284,11 @@ window.relay.onEvent((key,value)=>{
     return;
   }
   if(key==='refresh'){
-    if(state)call('view').then(next=>{chatProgress(next,{});compareUI.finished();inboxUI.finished();}).catch(()=>{});
+    if(state)call('view').then(next=>{chatProgress(next,{});compareUI.finished();inboxUI.finished();boardUI.finished();}).catch(()=>{});
     return;
   }
   if(key==='chatFinished'){
-    call('view').then(next=>{chatProgress(next,value);compareUI.finished();inboxUI.finished();}).catch(e=>say(e.message));
+    call('view').then(next=>{chatProgress(next,value);compareUI.finished();inboxUI.finished();boardUI.finished();}).catch(e=>say(e.message));
     return;
   }
   if(key==='connections'){if(state){state.connections=value;inspector();notices();drawSelectors();}return;}

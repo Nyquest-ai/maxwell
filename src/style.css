@@ -607,3 +607,24 @@ kbd{display:inline-block;padding:1px 6px;border:1px solid var(--edge);border-bot
 .contextMeter.high i{background:linear-gradient(90deg,var(--warn) var(--pct),var(--track) var(--pct))}
 .contextMeter.full{color:var(--bad)}
 .contextMeter.full i{background:linear-gradient(90deg,var(--bad) var(--pct),var(--track) var(--pct))}
+/* The Board (0.94): every agent at a glance, four columns. */
+#popup.wide.board-view{width:min(1280px,96vw)}
+.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start;min-height:200px}
+.boardCol{display:flex;flex-direction:column;gap:8px;min-width:0;background:var(--well);border:1px solid var(--line);border-radius:14px;padding:10px}
+.boardCol h3{display:flex;align-items:center;gap:6px;margin:0 0 2px;font-size:13px;font-weight:650}
+.boardCol h3 small{margin-left:auto;color:var(--muted);font-weight:500}
+.boardCol[data-col="needs"] h3{color:var(--warn)}
+.boardEmpty{color:var(--muted);font-size:12px;margin:4px 2px}
+.boardCard{display:flex;flex-direction:column;gap:5px;background:var(--bg);border:1px solid var(--line);border-radius:11px;padding:9px 10px;min-width:0}
+.boardCard.warn{border-color:var(--warn)}
+.boardCard.unread .boardTop b::after{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-left:6px;vertical-align:middle}
+.boardTop{display:flex;align-items:center;gap:7px;min-width:0}
+.boardTop b{min-width:0;font-size:13px}
+.boardWhy{font-size:12px;color:var(--warn)}
+.boardCol[data-col="review"] .boardWhy{color:var(--accent)}
+.boardLine{font-size:12px;color:var(--sub)}
+.boardMeta{color:var(--muted);font-size:11px;line-height:1.5}
+.boardDetail{margin:0;max-height:90px;overflow:auto;font-size:11px;white-space:pre-wrap;background:var(--well);border-radius:7px;padding:6px}
+.boardActions{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px}
+.boardActions button{padding:3px 9px;font-size:12px;min-height:26px}
+@media (max-width:900px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -294,6 +294,12 @@ class Extensions {
       'This tool request has expired or belongs to another chat.');
     pending.finish(allow===true);
   }
+  // The Board (0.94) answers an approval in any chat, as Telegram does, by its ticket.
+  decideFor({uuid,ticket,allow}){
+    const pending=this.pendingByChat.get(uuid);
+    check(typeof ticket==='string'&&pending&&pending.review.ticket===ticket,'This request has expired or was already answered.');
+    pending.finish(allow===true);
+  }
   approve(entry,args,signal,{uuid,id,request}) {
     check(!this.pendingByChat.has(uuid),'Another tool needs review in this chat.');
     signal.throwIfAborted();

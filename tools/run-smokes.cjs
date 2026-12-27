@@ -26,6 +26,8 @@ const SMOKES = ['smoke', 'parallel-chat-smoke', 'parallel-tools-smoke', 'extensi
   'daily-smoke',
   // 0.93: the assistant browser panel.
   'agent-browser-smoke',
+  // 0.94: steering, the Board and pull requests.
+  'board-smoke',
   // 0.93.2: file previews, with the fixtures npm run verify makes from dist/test-python (SETUP.md).
   'file-smoke'];
 const TIMEOUT = 5 * 60_000;

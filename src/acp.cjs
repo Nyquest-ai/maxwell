@@ -222,6 +222,7 @@ async function runAcp(options) {
       settled = true;
       clearTimeout(idleTimer); clearTimeout(ceiling);
       signal?.removeEventListener('abort', cancel);
+      if (options.steering) delete options.steering.send;
       rpc.fail(Error('Closed.'));
       try { child.stdin.end(); } catch {}
       terminate(child);
@@ -332,6 +333,8 @@ async function runAcp(options) {
         if (modelId) await rpc.request('session/set_model', { sessionId, modelId });
       }
       signal?.throwIfAborted();
+      // Steering (0.94): an agent that advertises it (OpenCode 2.6) takes a message into the running turn.
+      if (options.steering && init._meta?.steering?.supported === true) options.steering.send = steerer(rpc, () => !settled && sessionId);
       const result = await rpc.request('session/prompt', { sessionId, prompt: [
         ...images.map(({ mime, data }) => ({ type: 'image', mimeType: mime, data })),
         // PDFs (0.90): the file itself, which Antigravity and OpenCode both read (checked live).
@@ -354,6 +357,20 @@ async function runAcp(options) {
       finish(null, { text: reply, ...(usage && { usage }), ...(modelId && { model: modelId }), ...(session && { session: sessionId }), ...(shown && { reasoning: shown }), ...(context && { context }) });
     })().catch(error => finish(signal?.aborted ? new DOMException('Stopped.', 'AbortError') : error));
   });
+}
+
+// Steering (0.94): OpenCode's _session/steering request puts a message into the running
+// turn and answers "injected", or "promptRequired" once the turn has ended. Resolves true
+// only when the message went in; otherwise the caller sends it after the reply instead.
+function steerer(rpc, live) {
+  return async text => {
+    const sessionId = live();
+    if (!sessionId || typeof text !== 'string' || !text.trim()) return false;
+    try {
+      const r = await rpc.request('_session/steering', { sessionId, prompt: [{ type: 'text', text: text.slice(0, 16000) }] });
+      return r?.outcome === 'injected';
+    } catch { return false; }
+  };
 }
 
 // Branch for Antigravity in print mode (0.88): copy a session over ACP without a prompt
@@ -396,4 +413,4 @@ async function forkSession({ id = 'antigravity', sessionId, cwd, folders, signal
   } finally { stop(); }
 }
 
-module.exports = { forkSession, PROTOCOL, PREAMBLE, NO_IMAGES, GUARDED, preamble, peer, localFile, inside, paths, commandOf, decide, runAcp };
+module.exports = { steerer, forkSession, PROTOCOL, PREAMBLE, NO_IMAGES, GUARDED, preamble, peer, localFile, inside, paths, commandOf, decide, runAcp };

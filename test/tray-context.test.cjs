@@ -34,7 +34,7 @@ test('tray: the tooltip counts work, and the menu lists chats that need you, wor
   assert.equal(shell.trayMenu([], { quickKey: false }).find(i => i.action === 'quick').accelerator, undefined);
   assert.equal(menu.find(i => i.action === 'startWithWindows').enabled, false, 'only the installed copy starts with Windows');
   assert.equal(menu.at(-1).action, 'quit');
-  assert.deepEqual(shell.trayMenu([], {}).map(i => i.label || i.type), ['Quick entry', 'New chat', 'Open Maxwell', 'separator', 'Keep running when the window is closed', 'Start with Windows', 'separator', 'Quit Maxwell']);
+  assert.deepEqual(shell.trayMenu([], {}).map(i => i.label || i.type), ['Quick entry', 'New chat', 'Open Maxwell', 'Board · every agent at a glance', 'separator', 'Keep running when the window is closed', 'Start with Windows', 'separator', 'Quit Maxwell']);
 });
 
 test('tray: archived and temporary chats stay out, and the icon is the theme\'s .ico', t => {

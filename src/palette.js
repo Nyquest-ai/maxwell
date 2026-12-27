@@ -11,7 +11,7 @@ const paletteUI=(()=>{
     ['projects','folders','Projects','library brief'],['compareNew','compare','Compare assistants','branches side by side'],
     ['swarm','swarm','Swarm','team parallel workers'],['swarm','swarm','Swarm · Ask the room','team parallel compare answers','ask'],
     ['swarm','swarm','Swarm · Code on branches','team parallel git worktree coding','code'],['swarm','swarm','Swarm · Build + Review','team build reviewer','review'],
-    ['swarm','swarm','Swarm · Deep research','team parallel research report','research'],['inbox','inbox','Inbox','approvals finished replies'],
+    ['swarm','swarm','Swarm · Deep research','team parallel research report','research'],['inbox','inbox','Inbox','approvals finished replies'],['board','grid','Board','agents kanban mission control working needs you review done ctrl b'],
     ['schedules','clock','Scheduled tasks','timer recurring'],['usage','usage','Usage','limits quota tokens'],
     ['spending','usage','Spending','cost money budget dollars'],['prefs','settings','Settings','preferences options'],
     ['themes','theme','Themes','appearance colours dark light'],['telegram','chat','Telegram','phone approvals tasks bot'],

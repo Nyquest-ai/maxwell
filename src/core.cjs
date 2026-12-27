@@ -201,18 +201,26 @@ function start(db, question, now = Date.now(), limit = capFor(db.prefs, current(
   db.usage.push(entry);
   return { entry, p };
 }
+// Messages the user steered into a running reply (0.94) belong to that turn's request,
+// so the transcript, handoffs and a retry after a failure all keep them.
+const STEER_MARK = '— Added while it was working —';
+function withSteers(question, steers) {
+  const list = Array.isArray(steers) ? steers.filter(s => typeof s?.text === 'string' && s.text.trim()) : [];
+  return list.length ? question + list.map(s => '\n\n' + STEER_MARK + '\n' + s.text.trim()).join('') : question;
+}
 function finish(db, chat, response, failure) {
   const pending = chat.pending;
   if (!pending) throw Error('No pending request.');
   const event = db.usage.find(e => e.request === pending.request);
+  const question = withSteers(pending.question, pending.steers);
   if (failure) {
     chat.failure = failure;
     chat.failedProvider = pending.id;
-    chat.draft = pending.question;
+    chat.draft = question;
     if (event) event.state = 'failed';
   } else {
-    const { id, at, question } = pending;
-    chat.turns.push({ id, at, question, answer: response.text, model: response.model || (pending.model ?? db.configs[id].model),
+    const { id, at } = pending;
+    chat.turns.push({ id, at, question, answer: response.text, ...(pending.steers?.length && { steered: pending.steers.length }), model: response.model || (pending.model ?? db.configs[id].model),
       effort: pending.effort ?? db.configs[id].effort ?? '', ...(pending.tool && {tool:pending.tool}), usage: response.usage,
       ...(response.activity && { activity: response.activity }),
       // How full the assistant's context is after this reply (0.90), when it says.
@@ -318,4 +326,4 @@ function markdown(chat) {
   for (const f of chat.files) parts.push('## File snapshot · ' + f.name + '\n\n' + f.text);
   return parts.join('\n\n') + '\n';
 }
-module.exports = { SWARM_PRESETS, checkSwarmPrefs, labels, providers, agents, contextCaps, capFor, localContext, estimateTokens, turnsKey, validSummary, describe, thread, initial, current, packet, start, finish, restore, summarize, markdown };
+module.exports = { SWARM_PRESETS, checkSwarmPrefs, labels, providers, agents, contextCaps, capFor, localContext, estimateTokens, turnsKey, validSummary, describe, thread, initial, current, packet, start, finish, withSteers, STEER_MARK, restore, summarize, markdown };

@@ -32,8 +32,10 @@ const branchUI=(()=>{
       '<p><b>Merge</b> commits any uncommitted work on the branch with your git name and hooks, then merges it into <b>'+esc(s.into||'your branch')+'</b> if git finds no conflicts. Nothing is pushed. '+
       '<b>Keep branch</b> removes the branch folder and returns this chat to your project folder, keeping the branch for later. <b>Discard</b> deletes the folder and the branch.</p>'+
       (s.intoDirty?'<div class="notice warn">Commit or stash the changes in your project folder before merging.</div>':'')+
-      (s.conflicts?.length?'<div class="notice warn">Merging now would conflict in '+plural(s.conflicts.length,'file')+': '+esc(s.conflicts.slice(0,5).join(', '))+'. Ask the agent to merge '+esc(s.into)+' into its branch and resolve them.</div>':''),
+      (s.conflicts?.length?'<div class="notice warn">Merging now would conflict in '+plural(s.conflicts.length,'file')+': '+esc(s.conflicts.slice(0,5).join(', '))+'. Ask the agent to merge '+esc(s.into)+' into its branch and resolve them.</div>':'')+
+      (w.pr?'<p>'+icon('external',14)+' Pull request '+(w.pr.url?'<a href="#" data-do="branchPrLink" data-arg="'+esc(w.pr.url)+'">'+esc(w.pr.url.replace(/^https:\/\/github\.com\//,''))+'</a>':'branch pushed')+' · push again to update it.</p>':''),
       btn('branchDiscard','trash','Discard','danger')+btn('branchKeep','folder','Keep branch','outline')+
+      (ready?btn('branchPr','external',w.pr?'Push again…':'Open pull request…','outline'):'')+
       (ready&&s.into&&!s.intoDirty&&!s.conflicts?.length?btn('branchMerge','check','Merge into '+esc(s.into),'primary'):''),true);
   }
   async function act(op){
@@ -55,6 +57,21 @@ const branchUI=(()=>{
       await open();
       return say(m.merged?'Merged '+plural(m.commits,'commit')+' into '+m.into+' · '+m.hash:m.reason||'Nothing to merge');
     }
+    if(op==='branchPr')return pullRequest(uuid);
+    if(op==='branchPrSend'){
+      say('Pushing the branch…');
+      const r=await call('branchPr',{uuid,confirm:true,title:$('#prTitle').value,body:$('#prBody').value,message:$('#prMessage').value,draft:$('#prDraft').checked});
+      draw(r.view);
+      const m=r.result;
+      if(!m.pushed)return modal('Nothing pushed','<p>'+esc(m.reason||'The branch has no changes yet.')+'</p>',btn('dismiss','','Close','primary'));
+      const link=m.url||m.compare;
+      return modal(m.url?(m.existing?'Pull request updated':'Pull request opened'):'Branch pushed',
+        '<p>Pushed '+plural(m.commits,'commit')+' on <b>'+esc(m.branch)+'</b> to '+esc(m.remote)+(m.committed?', after committing the uncommitted work on the branch':'')+'.</p>'+
+        (m.url?'<p>'+(m.existing?'The pull request into <b>'+esc(m.base)+'</b> already existed and now has these commits.':'Opened a pull request into <b>'+esc(m.base)+'</b>.')+'</p>'
+          :m.compare?'<p>'+(m.ghError?'GitHub CLI could not open the pull request: '+esc(m.ghError)+'. ':'')+'Open GitHub to create the pull request into <b>'+esc(m.base)+'</b>.</p>'
+          :'<p>Open a pull request into <b>'+esc(m.base)+'</b> on your Git host.</p>'),
+        btn('dismiss','','Close',link?'outline':'primary')+(link?btn('branchPrLink','external',m.url?'Open pull request':'Open on GitHub','primary','',link):''));
+    }
     if(op==='branchKeep'){
       const r=await call('branchKeep',{uuid});
       draw(r.view);
@@ -69,6 +86,24 @@ const branchUI=(()=>{
       draw(r.view);
       return say('Discarded '+r.result.branch);
     }
+  }
+  // Pull request (0.94): shows where the branch goes first; nothing is pushed until you confirm.
+  async function pullRequest(uuid){
+    say('Checking the remote…');
+    const {info,title,body}=await call('branchPrPreview',{uuid});
+    if(state.chat.uuid!==uuid)return;
+    const how={ready:'GitHub CLI is signed in, so Maxwell opens the pull request for you.',missing:'GitHub CLI (gh) is not installed, so Maxwell pushes the branch and opens GitHub for you to finish the pull request.',
+      signedOut:'GitHub CLI is not signed in (run gh auth login), so Maxwell pushes the branch and opens GitHub for you to finish the pull request.',notGitHub:'This remote is not on GitHub, so Maxwell pushes the branch for you to open the pull request there.'}[info.gh]||'';
+    modal('Open a pull request',
+      '<div class="spendStats"><div><small>Branch</small><strong class="ell">'+esc(info.branch)+'</strong><small>'+plural(info.commits,'commit')+(info.uncommitted?' · '+plural(info.uncommitted,'uncommitted change'):'')+'</small></div>'+
+      '<div><small>Into</small><strong>'+esc(info.base)+'</strong><small>'+esc(info.remote)+' · <span class="ell">'+esc(info.url)+'</span></small></div></div>'+
+      fileList(info.files,info.fileCount)+
+      '<label>Title<input id="prTitle" maxlength="240" value="'+esc(title)+'"></label>'+
+      '<label>Description<textarea id="prBody" rows="6" maxlength="60000">'+esc(body)+'</textarea></label>'+
+      (info.uncommitted?'<label>Commit message for uncommitted changes<input id="prMessage" maxlength="4000" value="'+esc('Maxwell: '+title)+'"></label>':'<input id="prMessage" type="hidden" value="">')+
+      (info.gh==='ready'?'<label class="check"><input id="prDraft" type="checkbox"> Open as a draft</label>':'<input id="prDraft" type="checkbox" hidden>')+
+      '<p>'+esc(how)+' Maxwell '+(info.uncommitted?'commits the uncommitted work with your git name and hooks, then ':'')+'pushes only <b>'+esc(info.branch)+'</b> with your git credentials. It never force-pushes, and your own checkout is not touched.</p>',
+      btn('dismiss','','Cancel','outline')+btn('branchPrSend','external','Push and open pull request','primary'),true);
   }
   return {open,act};
 })();

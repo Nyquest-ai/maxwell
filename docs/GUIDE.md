@@ -132,12 +132,28 @@ Send your first request. While it runs, choose **+** or **Ctrl + N** for a new c
 | Switch chats | Click a tab, press **Ctrl + Tab** or **Ctrl + Shift + Tab**, or use **Ctrl + 1** through **9**. |
 | Review an MCP action | Select the tab marked **Review**. Only the requesting chat can approve the call. **Review later** leaves it waiting until its approval expires. |
 | Cancel one reply | Open its tab and click **Stop**. The prompt returns to that chat. Other chats continue. |
-| Add to a running reply | Type while it works and choose **Send next** or press **Enter**. The message sends when the reply finishes; **Edit** takes it back. If the reply fails, it returns to the message box. |
+| Steer a running reply | With **Claude Code** and **OpenCode**, type while it works and press **Enter** or choose **Steer**. Your message goes into the reply it is writing, at its next step, without stopping it, and shows under your question as *Added while it was working*. It stays part of the conversation for later turns and handoffs, and if the reply fails it returns to the message box with your question. If the reply has already finished its work, the message sends next instead. |
+| Add to a running reply | With the other assistants, type while it works and choose **Send next** or press **Enter**. The message sends when the reply finishes; **Edit** takes it back. If the reply fails, it returns to the message box. |
 | Change direction | Type your update and choose **Stop & send**. Maxwell stops the reply and sends your update with the original request, what the assistant had written so far and any files it changed. |
 | Use Maxwell during a reply | Settings, themes, Telegram, Usage, the Inbox, notes, pictures, attachments and other chats all work. Only switching the running chat's assistant or model, or changing its folder, access or undo history, waits until you stop it or it finishes. |
 | Close a finished tab | Click **×** or press **Ctrl + W**. Reopen it from the **Chats** tab or **Ctrl + K**. |
 
 Each conversation keeps its own transcript, notes, attachments, drafts, model choices, agent access and tool selections. A new chat inside a shared project retains its folder and brief. Already dispatched requests keep their original permissions, so avoid assigning overlapping edits to the same files. For a team with separate work folders, use [Swarm](../PROJECTS-AND-SWARMS.md).
+
+### The Board
+
+**Board** in the sidebar (**Ctrl + B**, or *Board* on the Maxwell icon's menu) shows every chat at a glance in four columns:
+
+| Column | What is there |
+|---|---|
+| **Needs you** | Chats waiting for your approval, with the reason (for example *Codex wants to run `npm test`*, and the risk for a command); replies that did not finish; and replies whose [check](#check-after-edits) failed. |
+| **Working** | Replies running now, with how long they have run and the last line they wrote. |
+| **Ready to review** | [Branches](#work-on-a-branch) with changes not yet merged or pushed, comparisons whose assistants have all finished, and unread replies that changed files. |
+| **Done** | Replies that finished in the last three days. |
+
+Each card shows the assistant, project, branch, files changed and the estimated cost so far. On a card you can **Allow** or **Decline** an approval, **Steer…** or **Stop** a running reply (**Send next…** for assistants that cannot be steered), open its **Branch…** to merge or open a pull request, or **Open** the chat. The Board updates live while it is open. Archived and temporary chats stay off it.
+
+When a chat needs your approval while you are looking elsewhere, the Windows notification says what kind of action is waiting, for example *Claude Code wants to run a command (medium risk)*. It never shows the command or the website, because notifications can appear on the lock screen. If you have not answered after two minutes, it reminds you once: approvals are declined automatically after three.
 
 ### Inbox
 
@@ -279,9 +295,10 @@ Click the branch button again to see the files and commits on the branch:
 |---|---|
 | **Merge into …** | Commits any uncommitted work on the branch with your git name and hooks, then merges it into the branch checked out in your project folder. Maxwell first asks git whether the merge would conflict. If it would, nothing changes and Maxwell lists the files, so you can ask the agent to merge your branch into its own and resolve them. Your folder must have no uncommitted changes to tracked files. |
 | **Keep branch** | Removes the branch folder and returns the chat to your project folder. The branch stays in your repository. |
+| **Open pull request…** | Shows the branch, the remote and the branch it goes into, with a title and description you can edit. After you confirm, Maxwell commits any uncommitted work on the branch (your git name and hooks), pushes only that branch to the remote with your git credentials, and opens a pull request with [GitHub CLI](https://cli.github.com) (`gh`) when it is installed and signed in; tick *Open as a draft* for a draft. Without GitHub CLI, Maxwell opens GitHub's page for you to finish the pull request; for another Git host, open it there. It never force-pushes and never touches your own checkout. **Push again…** updates the same pull request. |
 | **Discard** | Deletes the branch folder and the branch, including unmerged work. |
 
-Nothing is pushed. A chat with a branch cannot change folders or be deleted until you merge, keep or discard it.
+Nothing is pushed unless you choose **Open pull request…**. A chat with a branch cannot change folders or be deleted until you merge, keep or discard it.
 
 ### Compare assistants
 
