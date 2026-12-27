@@ -1,9 +1,9 @@
 'use strict';
 // Shown once after Maxwell starts a new version. Update with each release.
 module.exports = {
-  version: '0.93.0',
+  version: '0.93.1',
   items: [
-    "A browser your assistants can use. Codex, Claude Code and the OpenAI, Claude and Grok API assistants can now open web pages in a Maxwell browser panel beside the chat, read them, click, type, scroll and (Codex and Claude Code) take screenshots, while you watch. Local dev servers open at once; any other site asks you first in the chat. It has its own private session, none of your sign-ins, and Pause, Close and Allow site are always yours. Ctrl + K → Assistant browser opens it; Settings can turn it off.",
+    "A browser your assistants can use. Codex, Claude Code and the OpenAI, Claude and Grok API assistants can now open web pages in a Maxwell browser panel beside the chat, read them, click, type, scroll and (Codex and Claude Code) take screenshots, while you watch. Local dev servers and sites you name in your message open at once (0.93.1: \"open google\" just opens it); any other site asks you first in the chat. It has its own private session, none of your sign-ins, and Pause, Close and Allow site are always yours. Ctrl + K → Assistant browser opens it; Settings can turn it off.",
     "A new look for Setup and updates. Setup is now a dark Maxwell window: one page with Install, then a progress bar. An update shows only a small card, Updating Maxwell to x.y.z, while Maxwell closes, installs and reopens where you were, and Maxwell itself says Updating… before it closes.",
     "Know your version, update in one click. The version you run is shown small under the Maxwell name (click it for Updates). Maxwell now checks for updates when it starts and every 6 hours while it keeps running, and an Update to … pill appears in the top bar when one is out: one click downloads, verifies, installs and reopens Maxwell where you were.",
     "Ask from any app. Ctrl + Alt + M now opens Quick entry, a small box over whatever you are doing, as in the Claude app: type, press Enter, and it goes to a new chat in Maxwell (tick Temporary chat for a temporary one). It is also on the Maxwell icon's menu. Settings can make the shortcut open the full window instead.",

@@ -61,6 +61,9 @@ async function smoke() {
   assert.deepEqual(asked, [], 'a local dev server opens without asking');
   await until('!document.querySelector("#abPanel").hidden&&document.querySelector("#layout.browsing")&&document.querySelector("#abAddress").value.includes("127.0.0.1")');
   if (process.env.MAXWELL_SHOTS) { await wait(600); fs.writeFileSync(path.join(process.env.MAXWELL_SHOTS, 'agent-browser.png'), (await web.capturePage()).toPNG()); }
+  const agent = require('electron').session.fromPartition('maxwell-assistant-browser').getUserAgent();
+  assert.match(agent, /Chrome\/\d/);
+  assert.doesNotMatch(agent, /Electron|maxwell|gambit/i, 'sites see a plain Chromium browser');
   console.log('PASS · the panel opens a local dev server at once and the page comes back as untrusted text with numbered elements');
 
   page = await tools.call('gambit_browser_type', { ref: ref(page, 'Search'), text: 'zebra', submit: true });

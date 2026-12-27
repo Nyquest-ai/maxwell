@@ -658,7 +658,7 @@ class Host {
         }
         // The assistant browser (0.93): Codex and Claude Code over the bridge, and the cloud API assistants.
         if(!contextOnly&&!review&&!tool&&this.agentBrowser&&this.db.prefs.assistantBrowser!==false&&(bridgeable||['openai','anthropic','xai'].includes(id))){
-          const web=require('./agent-browser.cjs').createBrowserToolbox({browser:this.agentBrowser,chat,history,onStatus:request.onStatus,signal:controller.signal,images:bridgeable,
+          const web=require('./agent-browser.cjs').createBrowserToolbox({browser:this.agentBrowser,chat,history,asked:text,onStatus:request.onStatus,signal:controller.signal,images:bridgeable,
             approveSite:site=>this.extensions.approveSite(site,controller.signal,{uuid,id,request:token.request})});
           // Browsing takes more steps than the API default of 8 calls in 4 rounds.
           toolbox=toolbox?{...mergeToolboxes(toolbox,web),maxCalls:Math.max(toolbox.maxCalls||0,web.maxCalls),maxRounds:Math.max(toolbox.maxRounds||0,web.maxRounds)}:web;

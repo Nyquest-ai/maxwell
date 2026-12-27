@@ -102,3 +102,22 @@ test('another chat cannot take the browser while its owner is replying', async (
   const box = createBrowserToolbox({ browser, chat: { uuid: 'other' }, approveSite: async () => true });
   await assert.rejects(box.call(TOOL_PREFIX + 'read', {}), /in use by another chat/);
 });
+
+test('a site the user named opens without a second question, and covers its own subdomains', async () => {
+  const { named, covers } = require('../src/agent-browser.cjs');
+  assert.equal(named('open a browser to google', 'www.google.com'), true);
+  assert.equal(named('Open https://GitHub.com/x', 'github.com'), true);
+  assert.equal(named('check docs.example.com', 'docs.example.com'), true);
+  for (const [message, host] of [['open a browser to google', 'google.tk'], ['open a browser to google', 'google.com.evil.io'],
+    ['check docs.example.com', 'example.com'], ['find a recipe', 'allrecipes.com'], ['go', 'go.com'], ['', 'google.com'], ['open google', 'localhost']])
+    assert.equal(named(message, host), false, message + ' / ' + host);
+  assert.equal(covers('google.com', 'consent.google.com'), true);
+  assert.equal(covers('google.com', 'evilgoogle.com'), false);
+  assert.equal(covers('docs.example.com', 'example.com'), false);
+
+  const browser = fakeBrowser(), asked = [];
+  const box = createBrowserToolbox({ browser, chat: { uuid: 'c3' }, asked: 'open a browser to google', approveSite: async site => { asked.push(site.host); return false; } });
+  assert.match(await box.call(TOOL_PREFIX + 'open', { url: 'google.com' }), /Address: https:\/\/google\.com\//);
+  assert.match(await box.call(TOOL_PREFIX + 'open', { url: 'bing.com' }), /did not allow bing\.com/);
+  assert.deepEqual(asked, ['bing.com'], 'only the site the user did not name asks');
+});

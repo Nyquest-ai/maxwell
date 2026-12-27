@@ -34,8 +34,24 @@ function siteOf(input) {
   return { url: url.href, host, local: LOCAL.test(host) };
 }
 
+// A site the user's own message names needs no second question (0.93.1): "open google"
+// names google.com, "check docs.example.com" names docs.example.com. A single word
+// counts only for a short list of common endings, so "google" never means google.tk.
+const WORD_ENDINGS = /^(com|org|net|io|dev|ai|app|edu|gov|co)$/;
+const plain = host => String(host || '').toLowerCase().replace(/^www\./, '');
+const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function named(message, host) {
+  const text = String(message || '').toLowerCase().slice(0, 20000), bare = plain(host);
+  if (!text || !bare || LOCAL.test(bare)) return false;
+  if (new RegExp('(^|[^a-z0-9.-])(https?://)?(www\\.)?' + escape(bare) + '($|[^a-z0-9-])').test(text)) return true;
+  const parts = bare.split('.');
+  return parts.length === 2 && parts[0].length >= 3 && WORD_ENDINGS.test(parts[1]) && new RegExp('(^|[^a-z0-9.-])' + escape(parts[0]) + '($|[^a-z0-9-])').test(text);
+}
+// An allowed site covers its own subdomains (google.com: www.google.com, consent.google.com).
+function covers(site, host) { const a = plain(site), h = plain(host); return !!a && (h === a || h.endsWith('.' + a)); }
+
 const TOOLS = [
-  { name: TOOL_PREFIX + 'open', description: 'Open a web page in the Maxwell browser, which the user watches in a panel. Local dev servers (localhost) open at once; another site asks the user first. Returns the page text and its numbered elements. The browser has none of the user\'s sign-ins.',
+  { name: TOOL_PREFIX + 'open', description: 'Open a web page in the Maxwell browser, which the user watches in a panel. Local dev servers (localhost) and sites the user named open at once; for another site Maxwell asks the user itself, so do not ask for permission in your reply. Returns the page text and its numbered elements. The browser has none of the user\'s sign-ins.',
     inputSchema: { type: 'object', properties: { url: { type: 'string', description: 'http(s) address, such as http://localhost:3000 or https://example.com/docs' }, reason: { type: 'string', description: 'Why you need this page, shown to the user when it asks' } }, required: ['url'], additionalProperties: false } },
   { name: TOOL_PREFIX + 'read', description: 'Read the page open in the Maxwell browser again: its address, title, visible text and numbered elements (links, buttons, fields).',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
@@ -142,7 +158,7 @@ function formatSnapshot(snap, { limit = MAX_TEXT, note = '' } = {}) {
 
 // The tools for one reply. browser is the panel (createAgentBrowser); approveSite
 // asks the user in the chat and resolves true or false.
-function createBrowserToolbox({ browser, chat, approveSite, history, onStatus, signal, images = false }) {
+function createBrowserToolbox({ browser, chat, approveSite, history, onStatus, signal, images = false, asked = '' }) {
   const record = (title, status = 'ok') => history?.push({ title: 'Browser · ' + title, status });
   async function ready() {
     signal?.throwIfAborted();
@@ -159,6 +175,7 @@ function createBrowserToolbox({ browser, chat, approveSite, history, onStatus, s
       if (name === TOOL_PREFIX + 'open') {
         const site = siteOf(args.url);
         if (!site) throw Error('Give an http or https address, such as http://localhost:3000 or https://example.com.');
+        if (!browser.allowed(chat.uuid, site.host) && named(asked, site.host)) browser.allow(chat.uuid, site.host);
         if (!browser.allowed(chat.uuid, site.host)) {
           onStatus?.('Waiting for you to allow ' + site.host + '…');
           const reason = typeof args.reason === 'string' ? args.reason.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 300) : '';
@@ -206,6 +223,9 @@ function createBrowserToolbox({ browser, chat, approveSite, history, onStatus, s
 function createAgentBrowser({ electron, parent, push = () => {}, busy = () => false }) {
   const { WebContentsView, session } = electron;
   const ses = session.fromPartition('maxwell-assistant-browser', { cache: true });
+  // It is Chromium: say so plainly, without the Electron and app names that make sites
+  // treat it as an unknown browser (Google's "Try Chrome").
+  ses.setUserAgent(ses.getUserAgent().replace(/\s(?:Electron|maxwell|Maxwell|gambit|Gambit|relay)\/\S+/g, ''));
   ses.setPermissionRequestHandler((_wc, _perm, done) => done(false));
   ses.setPermissionCheckHandler(() => false);
   ses.on('will-download', event => { event.preventDefault(); note = 'A download was blocked: the Maxwell browser does not save files.'; publish(); });
@@ -220,8 +240,8 @@ function createAgentBrowser({ electron, parent, push = () => {}, busy = () => fa
       loading: !!(w && !w.isDestroyed() && w.isLoading()), paused, blocked, canBack: !!(w && !w.isDestroyed() && w.navigationHistory?.canGoBack?.()) };
   }
   function publish() { push(state()); }
-  function allowed(uuid, host) { return LOCAL.test(host) || !!approved.get(uuid)?.has(host); }
-  function allow(uuid, host) { if (!approved.has(uuid)) approved.set(uuid, new Set()); approved.get(uuid).add(host); }
+  function allowed(uuid, host) { return LOCAL.test(host) || [...(approved.get(uuid) || [])].some(site => covers(site, host)); }
+  function allow(uuid, host) { if (!approved.has(uuid)) approved.set(uuid, new Set()); approved.get(uuid).add(plain(host)); }
   function guard(event, url) {
     const site = siteOf(url);
     if (site && allowed(owner, site.host)) return;
@@ -398,4 +418,4 @@ function createAgentBrowser({ electron, parent, push = () => {}, busy = () => fa
   };
 }
 
-module.exports = { TOOL_PREFIX, TOOLS, LOCAL, siteOf, formatSnapshot, createBrowserToolbox, createAgentBrowser, SNAPSHOT, TARGET, FILL, WATCH, CLICK, SUBMIT };
+module.exports = { TOOL_PREFIX, TOOLS, LOCAL, siteOf, named, covers, formatSnapshot, createBrowserToolbox, createAgentBrowser, SNAPSHOT, TARGET, FILL, WATCH, CLICK, SUBMIT };
