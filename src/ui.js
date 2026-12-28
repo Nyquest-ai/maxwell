@@ -81,6 +81,7 @@ function modal(title,body,foot='',wide=false) {
 function closeDialog(revert=true) { dlg.close(); dlg.replaceChildren(); themeSample='';if(state&&revert)applyTheme(); }
 dlg.addEventListener('cancel',event=>{
   if(projectPending()){event.preventDefault();say('Save your changes with Save brief or click Close to discard them.');return;}
+  if(instructionsUI.blocks()){event.preventDefault();return;}
   themeSample='';applyTheme();});
 function resize() {
   box.style.height='auto';
@@ -344,6 +345,7 @@ function inspector() {
     ${btn('folder','folder','<span class="ell">'+(state.project?esc(state.project.name):c.folder?esc(leaf(c.folder)):'Choose project')+'</span>', '', c.folder||'Select working folder for coding assistants')}
     ${btn('notes','pin',c.notes?'Pinned notes':'Add notes',c.notes?'accent':'')}
     ${c.folder?btn('memory','book',state.memory?'Project memory':'Add project memory',state.memory?'accent':'','Notes every assistant gets in chats that use '+leaf(c.folder)):''}
+    ${c.folder?btn('instructions','note','Instruction files','','AGENTS.md, CLAUDE.md, GEMINI.md and MAXWELL.md side by side'):''}
     ${btn('attach','attach','Attach files <span class="count">'+c.files.length+'</span>')}
     ${c.formatProof&&c.turns.length===1&&c.id==='codex'&&!c.formatBuild?btn('readerBuild','edit','Build reader in a copy','outline'):''}
     ${btn('preview','hand','Preview handoff','outline')}
@@ -557,7 +559,7 @@ function notices() {
   else if(c.queued)html+='<div class="notice">'+icon('clock')+'<span class="ell">Sends after this reply: '+esc(c.queued.text.replace(/\s+/g,' ').slice(0,140))+'</span>'+btn('queueClear','edit','Edit')+'</div>';
   html+=compareUI.notice();
   if(!state.running)html+=gatherUI.notice(c);
-  if(state.review)html='<div class="notice warn">'+icon('plug')+esc(metalabel(c.id))+' needs approval for a tool call.'+btn('reviewCall','eye','Review call')+'</div>';
+  if(state.review)html='<div class="notice warn">'+icon('plug')+esc(metalabel(c.id))+({memory:' wants to remember a note.',site:' wants to open a website.',command:' wants to run a command.'}[state.review.kind]||' needs approval for a tool call.')+btn('reviewCall','eye',state.review.kind==='memory'?'Review note':'Review call')+'</div>';
   if(state.updated&&!state.running)html+='<div class="notice">'+icon('spark')+esc('Maxwell updated to '+state.updated.version+(state.updated.from?' from '+state.updated.from:'')+'.')+
     (state.updated.items.length?btn('whatsNew','book','What’s new'):'')+btn('dismissUpdated','close','','mini','Dismiss')+'</div>';
   if(state.updateFailed&&!state.running)html+='<div class="notice warn">'+esc(updateFailText(state.updateFailed.code))+btn('updateNow','sync','Try again')+btn('dismissUpdated','close','','mini','Dismiss')+'</div>';
@@ -1151,7 +1153,7 @@ function updateFailText(code){
 function preferences() {
   const p=state.prefs, capValue=p.contextCap||64000;
   // Other settings pages sit in a row at the top (0.75): five footer buttons did not fit.
-  modal('Settings',`<p class="maxwellHome">Maxwell folder: <b>${esc(state.maxwellRoot||'Documents\\Maxwell')}</b>. Projects and chats without a project work here, and <b>MAXWELL.md</b> in it is shared context every assistant gets at the start of a conversation. ${btn('maxwellFolder','folder','Open folder','link')} ${btn('maxwellShared','note','Edit MAXWELL.md','link')} ${state.shared?.status==='pending'?btn('sharedReview','eye','Review the changed MAXWELL.md','link'):state.shared?.status==='approved'?'<small>In use.</small>':state.shared?.status==='declined'?btn('sharedReview','eye','Kept off · review','link'):''}</p><div class="settingsPages">${btn('updates','','Updates','outline')+btn('telegram','','Telegram','outline')+btn('liveChecks','','Live checks','outline')+btn('gather','','Bring in','outline','Bring everything into Maxwell')+btn('diagnostics','','Diagnostics','outline')}</div><div class="fields"><label>Appearance<select id="theme">${Object.keys(gambitThemes).map(t=>'<option '+(p.theme===t?'selected':'')+' value="'+t+'">'+gambitThemes[t][0]+'</option>').join('')}</select></label>
+  modal('Settings',`<p class="maxwellHome">Maxwell folder: <b>${esc(state.maxwellRoot||'Documents\\Maxwell')}</b>. Projects and chats without a project work here, and <b>MAXWELL.md</b> in it is shared context every assistant gets at the start of a conversation. ${btn('maxwellFolder','folder','Open folder','link')} ${btn('instructions','note','Edit MAXWELL.md','link','Edit it in Maxwell, beside the project instruction files','MAXWELL.md')} ${state.shared?.status==='pending'?btn('sharedReview','eye','Review the changed MAXWELL.md','link'):state.shared?.status==='approved'?'<small>In use.</small>':state.shared?.status==='declined'?btn('sharedReview','eye','Kept off · review','link'):''}</p><div class="settingsPages">${btn('updates','','Updates','outline')+btn('telegram','','Telegram','outline')+btn('liveChecks','','Live checks','outline')+btn('gather','','Bring in','outline','Bring everything into Maxwell')+btn('diagnostics','','Diagnostics','outline')}</div><div class="fields"><label>Appearance<select id="theme">${Object.keys(gambitThemes).map(t=>'<option '+(p.theme===t?'selected':'')+' value="'+t+'">'+gambitThemes[t][0]+'</option>').join('')}</select></label>
     <label>Handoff context limit<select id="contextCap">
       <option value="64000" ${capValue===64000?'selected':''}>Standard · 64,000 characters (~16k tokens)</option>
       <option value="128000" ${capValue===128000?'selected':''}>Extended · 128,000 characters (~32k tokens)</option>
@@ -1172,6 +1174,7 @@ function preferences() {
     <label class="toggle"><input id="apiProjectTools" type="checkbox" ${p.apiProjectTools!==false?'checked':''}> Give API assistants project tools for the chat’s linked folder</label>
     <label class="toggle"><input id="showReasoning" type="checkbox" ${p.showReasoning===true?'checked':''}> Show a summary of the reasoning under replies: OpenAI, Claude, Grok and Gemini API, Codex, Claude Code, Grok Build, OpenCode, and Antigravity when it runs over ACP</label>
     <label class="toggle"><input id="assistantBrowser" type="checkbox" ${p.assistantBrowser!==false?'checked':''}> Let Codex, Claude Code and the OpenAI, Claude and Grok APIs use the Maxwell browser (local dev servers at once, other sites after you allow them)</label>
+    <label class="toggle"><input id="memoryTools" type="checkbox" ${p.memoryTools!==false?'checked':''}> Let assistants propose memory notes: Codex, Claude Code and the OpenAI, Claude and Grok APIs can read Maxwell memory and suggest notes, and you allow each one</label>
     <label class="toggle"><input id="pdfDocuments" type="checkbox" ${p.pdfDocuments===true?'checked':''}> Send attached PDFs to OpenAI, Claude, Antigravity and OpenCode as documents, so they see pages, tables and pictures</label>
     <p>The reasoning summary stays collapsed under each reply and is never sent to other assistants. OpenAI may ask you to verify your organization first. PDFs as documents can cost more tokens than their text; up to 5 PDFs and 32 MB per message.</p>
     <p>OpenAI, Anthropic, Grok, Nyquest and local models can then list, read and search project files, and with Project edits change them, like the coding assistants. Files such as .env and keys are never shared. Turn this off to send only attached snapshots.</p>
@@ -1411,6 +1414,7 @@ async function act(op,arg='') {
       $('.dlgfoot').append(discard);say('The brief has unsaved changes.');return;
     }
     if(projectPending()){say('Save the brief or discard edits.');return;}
+    if(instructionsUI.blocks())return;
     return closeDialog();
   }
   if(op==='discardBrief')return closeDialog();
@@ -1451,9 +1455,9 @@ async function act(op,arg='') {
   const waits=['optionToggle','folder','setFolder','clearFolder','chatFolderAdd','chatFolderRemove','edits','saveAccess','saveAgentOptions','runCodexReview','sendClaudeCloud','choose','remove','delete','compactChat','compactClear',
     'diffRevert','diffCommit','manual','readerBuild','retryContext','chatOnly','checkFix','pickModel','pickEffort'];
   const appWide=['palette','paletteGo','prefs','savePrefs','themes','saveTheme','sampleTheme','updates','updateCheck','updateSave','updateDownload','updateFolder','updateInstall','updateNow','updatePill','whatsNew',
-    'dismissUpdated','telegram','telegramFind','telegramPick','telegramTest','telegramSave','inbox','inboxRead','board','boardOpen','boardAllow','boardDecline','boardStop','boardBranch','boardSteer','boardSteerSend','usage','spending','spendSave',
+    'dismissUpdated','telegram','telegramFind','telegramPick','telegramTest','telegramSave','inbox','inboxRead','board','boardOpen','boardAllow','boardDecline','boardStop','boardBranch','boardSteer','boardSteerSend','instructions','instructionTab','instructionCopy','instructionDraft','instructionSave','usage','spending','spendSave',
     'diagnostics','copyDiagnostics','clearDiagnostics','oldProfileRemove','oldProfileRemoveNow','liveChecks','liveCheck','liveChecksCopy','liveCheckRun','liveChecksAll','gather','gatherScan','gatherGo','gatherImports','gatherShortcuts','gatherShortcutsNow','gatherRestore','gatherCleanAll','gatherCleanNone','gatherClean','gatherCleanBack','gatherCleanupNow','panelTab','panelSort','panelFold','panelPick','panelPickOne','panelPickGroup','panelPickAll','panelPickNone','panelDelete','panelDeleteNow','panelArchive','showChats','maxwellFolder','maxwellShared','sharedReview','sharedUse','sharedOff','guide','schedules','scheduleNew','scheduleEdit','scheduleSave','scheduleOpen','scheduleDelete',
-    'scheduleDeleteConfirm','copyReply','search','match','chatList','menu','export','connect','previewOpen','previewReload','previewShot','voice','voiceModelRemove','ocrLanguagesRemove','memory','rememberReply','saveMemory','prompts','promptNew','promptEdit','promptSave','promptDelete','promptFrom','promptUse','archiveChat','unarchiveChat','find','zoomIn','zoomOut','zoomReset','keepChat','shortcuts','abShow','abGo','abBack','abReload','abPause','abAllow','abClose','bookmarkTurn','tags','tagAdd','tagsSave','exportHtml','exportPdf'];
+    'scheduleDeleteConfirm','copyReply','search','match','chatList','menu','export','connect','previewOpen','previewReload','previewShot','voice','voiceModelRemove','ocrLanguagesRemove','memory','rememberReply','saveMemory','prompts','promptNew','promptEdit','promptSave','promptDelete','promptFrom','promptUse','archiveChat','unarchiveChat','find','zoomIn','zoomOut','zoomReset','keepChat','shortcuts','abShow','abGo','abBack','abReload','abPause','abAllow','abClose','abTake','abComment','abCommentCancel','abCommentSend','bookmarkTurn','tags','tagAdd','tagsSave','exportHtml','exportPdf'];
   if(sending||preparing)throw Error('Wait a moment while the message is sent.');
   if(swarmHere()&&[...waits,'send','confirm','queueSend','interrupt','steer','retry'].includes(op))throw Error('This chat is running a swarm. Open another chat to keep working, or stop the swarm.');
   if(state.running&&parallel&&waits.includes(op))throw Error('Finish or stop this reply first. Use Stop & send to change direction.');
@@ -1595,12 +1599,13 @@ async function act(op,arg='') {
     }
     case 'compactChat': return compactChat(arg);
     case 'compactClear': await change('compactClear',{uuid:arg}); return say('Summary removed. Handoffs send excerpts again.');
-    case 'savePrefs': return change('prefs',{threshold:Number($('#threshold').value),theme:$('#theme').value,contextCap:Number($('#contextCap').value),readLogs:$('#logs').checked,autoQuota:$('#autoQuota').checked,autoWebMedia:$('#autoWebMedia').checked,reviewCommands:$('#reviewCommands').checked,nativeSessions:$('#nativeSessions').checked,checkpoints:$('#checkpoints').checked,toolBridge:$('#toolBridge').checked,linkTarget:$('#linkTarget').value,notifications:$('#notifications').checked,apiProjectTools:$('#apiProjectTools').checked,showReasoning:$('#showReasoning').checked,pdfDocuments:$('#pdfDocuments').checked,assistantBrowser:$('#assistantBrowser').checked,spellcheck:$('#spellcheck').checked,closeToTray:$('#closeToTray').checked,startWithWindows:$('#startWithWindows').checked,quickKey:$('#quickKey').checked,quickEntry:$('#quickEntry').checked,voiceEngine:$('#voiceEngine').value,...($('#ocrLanguage')?.dataset.loaded&&{ocrLanguage:$('#ocrLanguage').value}),localContext:Number($('#localContext').value),fallback:[...new Set([0,1,2].map(i=>$('#fallback'+i).value).filter(Boolean))]});
+    case 'savePrefs': return change('prefs',{threshold:Number($('#threshold').value),theme:$('#theme').value,contextCap:Number($('#contextCap').value),readLogs:$('#logs').checked,autoQuota:$('#autoQuota').checked,autoWebMedia:$('#autoWebMedia').checked,reviewCommands:$('#reviewCommands').checked,nativeSessions:$('#nativeSessions').checked,checkpoints:$('#checkpoints').checked,toolBridge:$('#toolBridge').checked,linkTarget:$('#linkTarget').value,notifications:$('#notifications').checked,apiProjectTools:$('#apiProjectTools').checked,showReasoning:$('#showReasoning').checked,pdfDocuments:$('#pdfDocuments').checked,assistantBrowser:$('#assistantBrowser').checked,memoryTools:$('#memoryTools').checked,spellcheck:$('#spellcheck').checked,closeToTray:$('#closeToTray').checked,startWithWindows:$('#startWithWindows').checked,quickKey:$('#quickKey').checked,quickEntry:$('#quickEntry').checked,voiceEngine:$('#voiceEngine').value,...($('#ocrLanguage')?.dataset.loaded&&{ocrLanguage:$('#ocrLanguage').value}),localContext:Number($('#localContext').value),fallback:[...new Set([0,1,2].map(i=>$('#fallback'+i).value).filter(Boolean))]});
     case 'usage': return usage();
     case 'spending': return spendUI.panel();
     case 'worktree': return branchUI.open();
     case 'inbox': return inboxUI.open();
     case 'board': return boardUI.open();
+    case 'instructions':case 'instructionTab':case 'instructionCopy':case 'instructionDraft':case 'instructionSave': return instructionsUI.act(op,arg);
     case 'boardOpen':case 'boardAllow':case 'boardDecline':case 'boardStop':case 'boardBranch':case 'boardSteer':case 'boardSteerSend': return boardUI.act(op,arg);
     case 'palette': return paletteUI.open();
     case 'paletteGo': return paletteUI.go(arg);
@@ -1640,7 +1645,7 @@ async function act(op,arg='') {
       return swarmAction('swarm',goal?{goal}:undefined);
     }
     // The assistant browser panel (0.93).
-    case 'abShow':case 'abGo':case 'abBack':case 'abReload':case 'abPause':case 'abAllow':case 'abClose': return agentBrowserUI.act(op,arg);
+    case 'abShow':case 'abGo':case 'abBack':case 'abReload':case 'abPause':case 'abAllow':case 'abClose':case 'abTake':case 'abComment':case 'abCommentCancel':case 'abCommentSend': return agentBrowserUI.act(op,arg);
     case 'liveChecks':case 'liveCheck':case 'liveChecksCopy':case 'liveCheckRun':case 'liveChecksAll': return liveChecksUI.act(op,arg);
     case 'panelTab':case 'panelSort':case 'panelFold':case 'panelPick':case 'panelPickOne':case 'panelPickGroup':case 'panelPickAll':case 'panelPickNone':case 'panelDelete':case 'panelDeleteNow':case 'panelArchive':
       if(await chatPanel.act(op,arg)===false)return;

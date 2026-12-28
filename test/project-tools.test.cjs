@@ -119,14 +119,15 @@ test('an API chat with a project gets project tools, edits files and can undo th
   const preview = await cmd('preview', { text: 'Look' });
   assert.equal(preview.projectTools, 'read');
   await send('Look');
-  assert.deepEqual(seen[0].tools, ['gambit_list_files', 'gambit_read_file', 'gambit_search_files']);
+  // 0.95: Maxwell memory tools come with them, under their own setting.
+  assert.deepEqual(seen[0].tools, ['gambit_list_files', 'gambit_read_file', 'gambit_search_files', 'gambit_memory_read', 'gambit_memory_remember']);
   assert.match(seen[0].first, /gambit_\* tools to list, read and search/);
   assert.equal(host.db.threads.find(c => c.uuid === host.db.active).turns.at(-1).checkpoint, undefined);
 
   await cmd('edits', { uuid: host.db.active, folder: root, level: 'full' });
   assert.equal(host.view().accessLevel, 'edit', 'Full access means Project edits for an API assistant');
   await send('Change it');
-  assert.equal(seen[1].tools.length, 5);
+  assert.equal(seen[1].tools.filter(n => !n.startsWith('gambit_memory_')).length, 5);
   assert.match(fs.readFileSync(path.join(root, 'src', 'app.js'), 'utf8'), /const a = 10;/);
   const turn = host.db.threads.find(c => c.uuid === host.db.active).turns.at(-1);
   assert(turn.checkpoint, 'an editing API reply saves an undo checkpoint');
@@ -136,5 +137,8 @@ test('an API chat with a project gets project tools, edits files and can undo th
   // Turned off in Settings, API chats get no project tools.
   host.db.prefs.apiProjectTools = false;
   await send('Again');
-  assert.deepEqual(seen[2].tools, []);
+  assert.deepEqual(seen[2].tools, ['gambit_memory_read', 'gambit_memory_remember']);
+  host.db.prefs.memoryTools = false;
+  await send('Once more');
+  assert.deepEqual(seen[3].tools, []);
 });

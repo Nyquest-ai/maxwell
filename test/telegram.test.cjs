@@ -248,6 +248,12 @@ test('command cards show the risk, the command line only by choice, and High ris
   assert.match(text, /Command: git status rm x\nRisk: Low · only reads the project/);
   assert(!/High risk/.test(text));
   assert.equal(tg.card(command(T2, 'medium', { command: 'x'.repeat(500) })).match(/Command: (x+…)/)[1].length, 300);
+  // 0.95: a memory note shows its text with the same setting.
+  const note = review(T2, { kind: 'memory', provider: 'Codex', scope: 'everywhere', note: 'Prefers\nshort answers.' });
+  assert.match(tg.card(note), /Codex wants to remember a note for every chat\.\nNote: Prefers short answers\./);
+  prefs.telegram.commands = false;
+  assert(!/Note:/.test(tg.card(note)));
+  prefs.telegram.commands = true;
   // Tool-call cards never carry a risk or command line.
   assert(!/Risk|Command/.test(tg.card(review(T2, { command: 'ignored' }))));
   tg.stopAll();

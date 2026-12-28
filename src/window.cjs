@@ -243,6 +243,18 @@ async function createWindow(host, show = true, { hidden = false } = {}) {
           if (op === 'back') return { value:b.goBack() };
           if (op === 'reload') return { value:b.reload() };
           if (op === 'pause') return { value:b.pause(data.on === true) };
+          // 0.95: take over the page, and comment on part of it in the open chat's next message.
+          if (op === 'takeover') return { value:b.takeOver(data.on === true) };
+          if (op === 'comment') return { value:await b.comment() };
+          if (op === 'commentCancel') { b.commentTaken(); return { value:b.cancelComment() }; }
+          if (op === 'commentSend') {
+            const pick = b.commentTaken();
+            if (!pick) throw Error('Click part of the page again.');
+            const uuid = host.db.active, text = require('./agent-browser.cjs').commentText(pick, data.note);
+            const pic = pick.png ? host.attachPicture(uuid, pick.png, 'page-' + (pick.tag || 'part') + '.png') : null;
+            const draft = host.appendDraft(uuid, text);
+            return { value:{ uuid, draft:draft.draft, images:pic?.images || null } };
+          }
           if (op === 'close') return { value:await b.close() };
           return { value:b.state() };
         }

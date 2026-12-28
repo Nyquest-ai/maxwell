@@ -47,7 +47,7 @@ async function smoke() {
   console.log('PASS · Settings pages fit in one row and the footer holds only Save settings');
   // 0.79: Settings names the Maxwell folder and opens it and MAXWELL.md.
   assert.ok((await run('document.querySelector("#popup .maxwellHome b").textContent')).endsWith('Maxwell'));
-  assert.equal(await run('!!document.querySelector("#popup [data-do=maxwellShared]")&&!!document.querySelector("#popup [data-do=maxwellFolder]")'),true);
+  assert.equal(await run('!!document.querySelector(\'#popup [data-do=instructions][data-arg="MAXWELL.md"]\')&&!!document.querySelector("#popup [data-do=maxwellFolder]")'),true);
   await wait(200);
   fs.writeFileSync(path.join(root,'dist','preview','settings-maxwell.png'),(await web.capturePage()).toPNG());
   console.log('PASS · Settings shows the Maxwell folder with Open folder and Edit MAXWELL.md');

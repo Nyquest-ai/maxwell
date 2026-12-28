@@ -73,15 +73,19 @@ function openBridge({ toolbox, signal, maxCalls = MAX_CALLS, exe = process.execP
   };
   signal?.addEventListener('abort', close, { once: true });
   return new Promise((resolve, reject) => {
+    // Stopped before the pipe is listening: close() ends the server, so 'listening' never comes.
+    const stop = () => reject(new DOMException('Stopped.', 'AbortError'));
+    if (signal?.aborted) { close(); return stop(); }
+    signal?.addEventListener('abort', stop, { once: true });
     server.once('error', reject);
-    server.listen(pipe, () => resolve({
+    server.listen(pipe, () => { signal?.removeEventListener('abort', stop); if (signal?.aborted) return stop(); resolve({
       pipe,
       // How a CLI starts the bridge. The key stays out of Maxwell's window and logs.
       server: { command: exe, args: [script], env: { ELECTRON_RUN_AS_NODE: '1', GAMBIT_BRIDGE_PIPE: pipe, GAMBIT_BRIDGE_KEY: key } },
       timeout: CALL_TIMEOUT_S,
       get calls() { return calls; },
       close
-    }));
+    }); });
   });
 }
 

@@ -352,6 +352,33 @@ class Extensions {
       this.host.push('extensionReview',this.chat.uuid===uuid?{...review}:{uuid,request});
     });
   }
+  // Memory (0.95): an assistant proposes a note; nothing is saved unless the user allows it.
+  approveMemory({note,scope,place,reason},signal,{uuid,id,request}) {
+    check(!this.pendingByChat.has(uuid),'Another tool needs review in this chat.');
+    signal.throwIfAborted();
+    const ticket=randomUUID();
+    const expiresAt=Date.now()+180000;
+    const details=['Note: '+note,'Saved to: '+place,...(reason?['Reason: '+reason]:[])].join('\n');
+    const review={uuid,request,ticket,expiresAt,kind:'memory',scope,note,provider:labels[id],server:'Maxwell memory',tool:scope==='everywhere'?'Every chat':'This project',details};
+    return new Promise((resolve,reject)=>{
+      const finish=ok=>{
+        if(this.pendingByChat.get(uuid)?.review.ticket!==ticket)return;
+        this.pendingByChat.delete(uuid);
+        this.host.remote?.settle(ticket,ok===true);
+        signal.removeEventListener('abort',abort);
+        clearTimeout(timer);
+        this.host.push('extensionClosed',{uuid,request,ticket});
+        if(signal.aborted)reject(new DOMException('Stopped.','AbortError'));
+        else resolve(ok===true);
+      };
+      const abort=()=>finish(false);
+      const timer=setTimeout(abort,180000);
+      this.pendingByChat.set(uuid,{review,finish});
+      signal.addEventListener('abort',abort,{once:true});
+      this.host.remote?.offer(review,finish,this.host.db?.threads?.find(t=>t.uuid===uuid)?.title);
+      this.host.push('extensionReview',this.chat.uuid===uuid?{...review}:{uuid,request});
+    });
+  }
   approveCommand({cwd,command,reason},signal,{uuid,id,request}) {
     check(!this.pendingByChat.has(uuid),'Another tool needs review in this chat.');
     signal.throwIfAborted();

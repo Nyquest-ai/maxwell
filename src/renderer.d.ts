@@ -51,6 +51,7 @@ declare const colabUI: any;
 declare const spendUI: any;
 declare const branchUI: any;
 declare const boardUI: any;
+declare const instructionsUI: any;
 declare const telegramUI: any;
 declare const scheduleUI: any;
 declare const browserWorkspace: any;

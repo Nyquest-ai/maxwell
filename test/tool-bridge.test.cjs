@@ -120,3 +120,15 @@ test('per-CLI settings keep the key out of everything except the bridge process 
   assert.deepEqual(cliArgs('claude', bridge).slice(2), ['--allowedTools', 'mcp__maxwell']);
   assert.deepEqual(cliArgs('antigravity', bridge), []);
 });
+
+test('a reply stopped while the bridge starts ends at once instead of waiting forever (0.95)', async () => {
+  const early = new AbortController();
+  early.abort();
+  await assert.rejects(openBridge({ toolbox: box(), signal: early.signal }), { name: 'AbortError' });
+  // Stopped between starting to listen and listening.
+  const late = new AbortController();
+  const opening = openBridge({ toolbox: box(), signal: late.signal });
+  late.abort();
+  const settled = await Promise.race([opening.then(() => 'opened', e => e.name), new Promise(r => setTimeout(() => r('hung'), 3000))]);
+  assert.equal(settled, 'AbortError');
+});

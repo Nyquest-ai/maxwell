@@ -265,7 +265,7 @@ function restore(db) {
   if (db.prefs.lastVersion !== undefined && !/^\d+\.\d+\.\d+$/.test(db.prefs.lastVersion)) delete db.prefs.lastVersion;
   // The desktop (0.89, 0.90). 0.89's opt-in trayMode gave way to closing to the tray by default.
   delete db.prefs.trayMode;
-  for (const key of ['closeToTray', 'startWithWindows', 'quickKey', 'quickEntry', 'trayTipShown', 'assistantBrowser']) if (db.prefs[key] !== undefined && typeof db.prefs[key] !== 'boolean') delete db.prefs[key];
+  for (const key of ['closeToTray', 'startWithWindows', 'quickKey', 'quickEntry', 'trayTipShown', 'assistantBrowser', 'memoryTools']) if (db.prefs[key] !== undefined && typeof db.prefs[key] !== 'boolean') delete db.prefs[key];
   if (db.prefs.zoom !== undefined && !(Number.isFinite(db.prefs.zoom) && db.prefs.zoom >= 0.5 && db.prefs.zoom <= 2)) delete db.prefs.zoom;
   if (db.prefs.swarm !== undefined) { try { db.prefs.swarm = checkSwarmPrefs(db.prefs.swarm); } catch { delete db.prefs.swarm; } }
   for (const c of db.threads) {

@@ -13,7 +13,7 @@ const boardUI=(()=>{
     const a=c.approval;
     const actions=[];
     if(a){
-      actions.push(btn('boardAllow','check','Allow','primary','Allow this '+(a.kind==='command'?'command':a.kind==='site'?'site':'tool call'),c.uuid+'|'+a.ticket));
+      actions.push(btn('boardAllow','check','Allow','primary','Allow this '+(a.kind==='command'?'command':a.kind==='site'?'site':a.kind==='memory'?'note':'tool call'),c.uuid+'|'+a.ticket));
       actions.push(btn('boardDecline','close','Decline','outline','',c.uuid+'|'+a.ticket));
     }
     if(c.column==='working'){
@@ -25,7 +25,7 @@ const boardUI=(()=>{
     return '<div class="boardCard'+(c.column==='needs'?' warn':'')+(c.unread?' unread':'')+'" data-uuid="'+esc(c.uuid)+'">'+
       '<div class="boardTop">'+logo(c.id,18)+'<b class="ell" title="'+esc(c.title)+'">'+esc(c.title)+'</b></div>'+
       (c.why?'<div class="boardWhy">'+esc(c.why)+'</div>':'')+
-      (a?.details&&a.kind==='command'?'<pre class="boardDetail">'+esc(a.details.split('\n').filter(l=>!l.startsWith('Folder: ')).join('\n'))+'</pre>':'')+
+      (a?.details&&(a.kind==='command'||a.kind==='memory')?'<pre class="boardDetail">'+esc(a.details.split('\n').filter(l=>!l.startsWith('Folder: ')).join('\n'))+'</pre>':'')+
       (c.line?'<div class="boardLine ell" title="'+esc(c.line)+'">'+esc(c.line)+'</div>':'')+
       '<small class="boardMeta">'+meta.join(' · ')+'</small>'+
       '<div class="boardActions">'+actions.join('')+'</div></div>';

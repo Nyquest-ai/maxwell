@@ -115,12 +115,15 @@ class Telegram {
     const who = clean(review.provider, 40) || 'An assistant';
     const what = review.kind === 'command' ? who + ' wants to run a project command.'
       : review.kind === 'site' ? who + ' wants to open ' + (clean(review.host, 120) || 'a website') + ' in the Maxwell browser.'
+      : review.kind === 'memory' ? who + ' wants to remember a note for ' + (review.scope === 'everywhere' ? 'every chat' : 'this project') + '.'
       : who + ' wants to use ' + (clean(review.server, 60) || 'a server') + ' → ' + (clean(review.tool, 80) || 'a tool') + '.';
     const minutes = Math.max(1, Math.round((review.expiresAt - Date.now()) / 60_000));
     const command = review.kind !== 'command' ? [] : [
       ...(c.commands && review.command ? ['Command: ' + commandLine(review.command)] : []),
       'Risk: ' + (RISK[review.risk] || 'High') + (review.riskWhy ? ' · ' + clean(review.riskWhy, 80) : ''),
       ...(high(review) ? ['High risk: approve in Maxwell, or deny here.'] : [])];
+    // A memory note shows with the same setting as commands, since it can hold details of your work.
+    if (review.kind === 'memory' && c.commands && review.note) command.push('Note: ' + clean(review.note, 300));
     return ['Maxwell needs your approval', what, ...command, ...(c.title && chatTitle ? ['Chat: ' + clean(chatTitle, 80)] : []),
       'Expires in ' + minutes + ' min. Details are in Maxwell.'].join('\n');
   }

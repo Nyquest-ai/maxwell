@@ -25,8 +25,10 @@ app.commandLine.appendSwitch('force-device-scale-factor', '1');
 // or return an empty picture; src/preview.cjs retries the same way.
 async function grab(contents) {
   for (let i = 0; ; i++) {
-    try { const image = await contents.capturePage(); if (!image.isEmpty() || i === 5) return image; } catch (error) { if (i === 5) throw error; }
-    await wait(300);
+    try { const image = await contents.capturePage(); if (!image.isEmpty() || i === 8) return image; } catch (error) { if (i === 8) throw error; }
+    // Ask Chromium to draw again ("Current display surface not available"), as agent-browser.cjs does.
+    contents.invalidate();
+    await wait(300 + i * 150);
   }
 }
 

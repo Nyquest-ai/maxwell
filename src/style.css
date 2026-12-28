@@ -628,3 +628,14 @@ kbd{display:inline-block;padding:1px 6px;border:1px solid var(--edge);border-bot
 .boardActions{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px}
 .boardActions button{padding:3px 9px;font-size:12px;min-height:26px}
 @media (max-width:900px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Instruction files (0.95): tabs, the file being edited and, optionally, another beside it. */
+.instructionFiles .tabs button>span{display:flex;flex-direction:column;align-items:flex-start;flex:1}
+.instructionFiles .tabs small{color:var(--sub)}
+.instructionFiles .tabs small.accent{color:var(--accent);display:inline}
+.instructionPanes{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.instructionPanes.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.instructionPanes textarea{font-family:var(--mono,Consolas,monospace);font-size:13px;min-height:34vh;resize:vertical;max-height:60vh}
+.instructionBeside{display:flex;flex-direction:column;gap:4px;min-width:0}
+.instructionBeside .paper{flex:1;max-height:60vh;min-height:34vh;font-family:var(--mono,Consolas,monospace);font-size:13px}
+.abBar .abComment,.abBar .abTake{padding:5px 10px;font-size:12px}
+.abPick{display:block;max-width:100%;max-height:40vh;margin:0 auto 10px;border:1px solid var(--edge);border-radius:8px}

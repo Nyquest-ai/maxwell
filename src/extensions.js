@@ -600,20 +600,20 @@ const extensionUI = (() => {
     }
     if(previous)clearReview(previous);
     const el=document.createElement('section');
-    const isCommand=value.kind==='command', isSite=value.kind==='site';
+    const isCommand=value.kind==='command', isSite=value.kind==='site', isMemory=value.kind==='memory';
     el.id='exReview';el.className='exReviewCard';el.dataset.ticket=value.ticket;
     el.setAttribute('open','');
-    el.setAttribute('role','region');el.setAttribute('aria-label',isSite?'Allow a website':isCommand?'Review project command':'Review MCP call');
+    el.setAttribute('role','region');el.setAttribute('aria-label',isMemory?'Remember a note':isSite?'Allow a website':isCommand?'Review project command':'Review MCP call');
     const hasExpiry=Number.isFinite(value.expiresAt);
     const initial=hasExpiry?formatCountdown(value.expiresAt):null;
-    el.innerHTML='<div class="exReviewHead"><div><div class="eyebrow">'+(isSite?'Allow a website':isCommand?'Review project command':'Review MCP call')+' · '+esc(value.provider)+'</div>'+
+    el.innerHTML='<div class="exReviewHead"><div><div class="eyebrow">'+(isMemory?'Remember a note':isSite?'Allow a website':isCommand?'Review project command':'Review MCP call')+' · '+esc(value.provider)+'</div>'+
       '<h3>'+esc(value.server)+' / '+esc(value.tool)+'</h3></div>'+
       (initial?'<span class="exTimer'+(initial.left<=30?' urgent':'')+'">'+esc(initial.text)+'</span>':'')+'</div>'+
       (isCommand?'<p class="notice warn">This command will run in your project folder with your Windows account permissions. Inspect it carefully before allowing.</p>':'')+
       (value.server==='Google Colab'&&value.tool==='run_code_cell'?'<p class="notice warn">Review the cell in Colab. Running code can spend compute units. Disconnect and delete the runtime in Colab when finished.</p>':'')+
-      '<p>'+(isSite?esc(value.provider)+' wants to open this site in the Maxwell browser, which you can watch at right. Allow lets it use this site in this chat until Maxwell closes; it never sees your own sign-ins.':isCommand?'Allowing runs this command once and returns its bounded output to '+esc(value.provider)+'. Declining lets '+esc(value.provider)+' finish without running it.'
+      '<p>'+(isMemory?esc(value.provider)+' wants to remember this, so every assistant in Maxwell knows it in later chats. Allow saves it to '+(value.scope==='everywhere'?'MAXWELL.md, the shared context for every chat':'this project\'s memory')+'; you can edit or remove it there later.':isSite?esc(value.provider)+' wants to open this site in the Maxwell browser, which you can watch at right. Allow lets it use this site in this chat until Maxwell closes; it never sees your own sign-ins.':isCommand?'Allowing runs this command once and returns its bounded output to '+esc(value.provider)+'. Declining lets '+esc(value.provider)+' finish without running it.'
         :'This tool can change files or external data. Maxwell will send these arguments to the server and return its result to '+esc(value.provider)+'.')+'</p>'+
-      '<pre class="exCode">'+esc(value.details)+'</pre><div class="exActions"><button type="button" data-review-defer class="link">Review later</button><button type="button" class="outline">Decline</button><button type="button" class="primary">'+(isSite?'Allow site':'Allow once')+'</button></div>';
+      '<pre class="exCode">'+esc(value.details)+'</pre><div class="exActions"><button type="button" data-review-defer class="link">Review later</button><button type="button" class="outline">Decline</button><button type="button" class="primary">'+(isMemory?'Remember':isSite?'Allow site':'Allow once')+'</button></div>';
     const working=document.querySelector('#working');
     const hostNode=working?.parentElement||document.querySelector('#stream .messages')||document.querySelector('#stream')||document.body;
     if(working&&working.parentElement===hostNode)hostNode.insertBefore(el,working);

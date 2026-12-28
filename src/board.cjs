@@ -27,6 +27,7 @@ function reason(review, { secret = true } = {}) {
     const risk = review.risk === 'high' ? 'a high-risk command' : review.risk === 'medium' ? 'a command (medium risk)' : 'a command';
     return who + ' wants to run ' + (secret && review.command ? '`' + String(review.command).replace(/\s+/g, ' ').slice(0, 120) + '`' : risk);
   }
+  if (review.kind === 'memory') return who + ' wants to remember ' + (secret && review.note ? '"' + String(review.note).slice(0, 120) + '"' : 'a note') + (review.scope === 'everywhere' ? ' for every chat' : ' for this project');
   if (review.kind === 'site') return who + ' wants to open ' + (secret && review.host ? String(review.host).slice(0, 80) : 'a website') + ' in the Maxwell browser';
   return who + ' wants to use ' + String(review.server || 'a tool').slice(0, 60) + (review.tool ? ' · ' + String(review.tool).slice(0, 60) : '');
 }

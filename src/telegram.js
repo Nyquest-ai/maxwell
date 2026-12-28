@@ -14,7 +14,7 @@ const telegramUI=(()=>{
       <div id="tgChats"></div>
       ${saved?'<label class="toggle"><input id="tgRemove" type="checkbox"> Remove the saved token</label>':''}
       <label class="toggle"><input id="tgTitle" type="checkbox" ${t.title?'checked':''}> Include the chat title on each card</label>
-      <label class="toggle"><input id="tgCommands" type="checkbox" ${t.commands?'checked':''}> Include the command line on project command cards</label>
+      <label class="toggle"><input id="tgCommands" type="checkbox" ${t.commands?'checked':''}> Include the command line on project command cards, and the text of memory notes</label>
       <label class="toggle"><input id="tgFinished" type="checkbox" ${t.finished?'checked':''}> Also say when a reply finishes or fails</label>
       <label class="toggle"><input id="tgTasks" type="checkbox" ${t.tasks?'checked':''}> Take tasks from Telegram and send their replies back</label>
       <p><b>Tasks from Telegram:</b> messages you send to the bot go to the <b>Telegram</b> chat in Maxwell, as if you typed them there, and its replies come back to Telegram. Send <code>/help</code> for commands such as <code>/use claude</code>, <code>/new</code>, <code>/status</code>, <code>/inbox</code> and <code>/stop</code>. The Telegram chat starts with no project folder. To let it work on a project, open it in Maxwell and choose a folder and access there. Telegram cannot change folders or access. Only your own chat ID is accepted, Maxwell must be running, and anyone using your Telegram account could send tasks. Reply text is sent to Telegram only for these tasks.</p>

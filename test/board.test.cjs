@@ -66,6 +66,10 @@ test('blocked reasons name the action in the app but never the command or site o
   assert.equal(board.reason(site, { secret: false }), 'Codex wants to open a website in the Maxwell browser');
   assert.match(board.reason(site), /bank\.example/);
   assert.equal(board.reason({ server: 'github', tool: 'create_issue', provider: 'OpenAI' }), 'OpenAI wants to use github · create_issue');
+  // 0.95: a memory note shows its text on the Board, never in a Windows notification.
+  const note = { kind: 'memory', provider: 'Codex', scope: 'everywhere', note: 'Prefers short answers.' };
+  assert.equal(board.reason(note), 'Codex wants to remember "Prefers short answers." for every chat');
+  assert.equal(board.reason({ ...note, scope: 'project' }, { secret: false }), 'Codex wants to remember a note for this project');
   assert.equal(board.reason(null), '');
   assert.equal(board.lastLine('a\n\n| x | y |\n---\n'), 'x | y');
 });

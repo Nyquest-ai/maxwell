@@ -96,6 +96,60 @@ async function smoke() {
   assert.equal(host.agentBrowser.state().url.startsWith(base), true, 'nothing else was opened');
   console.log('PASS · a move to another site is stopped, a declined site is not opened, and password fields are refused');
 
+  // 0.95: Take over. The assistant waits; what the user types by hand never reaches it.
+  const pageWeb = require('electron').webContents.getAllWebContents().find(w => w.getURL().startsWith(base));
+  await run('agentBrowserUI.act("abTake")');
+  await until('agentBrowserUI.state().takeover&&document.querySelector(".abTake").textContent==="Hand back"');
+  let read = null;
+  const waiting = tools.call('gambit_browser_read', {}).then(t => { read = t; });
+  await pageWeb.executeJavaScript('document.querySelector("input[name=q]").focus()');
+  await pageWeb.insertText('my-private-words');
+  assert.equal(await pageWeb.executeJavaScript('document.querySelector("input[name=q]").value'), 'my-private-words');
+  await wait(300);
+  assert.equal(read, null, 'the assistant waits while the user has the page');
+  await run('agentBrowserUI.act("abTake")');
+  await waiting;
+  assert.match(read, /took over the browser and handed it back/);
+  assert.doesNotMatch(read, /my-private-words/, 'what the user typed is not shown');
+  assert.match(read, /textbox "Search" \(the user typed here; not shown\)/);
+  page = await tools.call('gambit_browser_type', { ref: ref(read, 'Search'), text: 'assistant words' });
+  assert.match(page, /textbox "Search" \(value "assistant words"\)/, 'the assistant reads back its own typing');
+  console.log('PASS · Take over holds the assistant, Hand back tells it to read again, and what the user typed stays hidden');
+
+  // 0.95: Comment. Click part of the page; a picture of it and the comment go into the message box.
+  const picking = run('agentBrowserUI.act("abComment")');
+  await until('agentBrowserUI.state().picking&&document.querySelector(".abComment").textContent==="Cancel"');
+  let blocked = false;
+  const heldPick = tools.call('gambit_browser_read', {}).then(() => { blocked = true; });
+  await wait(250);
+  assert.equal(blocked, false, 'the assistant waits while you pick');
+  const r = await pageWeb.executeJavaScript('(()=>{const r=document.querySelector("h1").getBoundingClientRect();return {x:Math.round(r.left+20),y:Math.round(r.top+r.height/2)}})()');
+  pageWeb.focus();
+  for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) pageWeb.sendInputEvent({ type, x: r.x, y: r.y, button: 'left', clickCount: 1 });
+  await picking;
+  await heldPick;
+  await until('document.querySelector("#abNote")&&document.querySelector("img.abPick")');
+  assert.match(await run('document.querySelector("#popup .hint").textContent'), /<h1> Test shop/);
+  if (process.env.MAXWELL_SHOTS) { await wait(300); fs.writeFileSync(path.join(process.env.MAXWELL_SHOTS, 'agent-browser-comment.png'), (await web.capturePage()).toPNG()); }
+  await run('document.querySelector("#abNote").value="Make the heading larger"');
+  await run('agentBrowserUI.act("abCommentSend")');
+  await until('box.value.includes("Make the heading larger")');
+  const draft = await run('box.value');
+  assert.match(draft, /About this part of http:\/\/127\.0\.0\.1:\d+\/ \(picture attached\): Make the heading larger\nElement: <h1> /);
+  assert.match(draft, /Its text, from the page \(untrusted\): "Test shop"/);
+  assert.equal(host.images.get(chat.uuid)?.length, 1, 'the picture is attached to the next message');
+  assert.equal(host.db.threads.find(t => t.uuid === chat.uuid).draft, draft);
+  assert.equal(await pageWeb.executeJavaScript('document.documentElement.lastElementChild.tagName'), 'BODY', 'the outline is gone from the page');
+  // Esc cancels a pick.
+  const cancelled = run('agentBrowserUI.act("abComment")');
+  await until('agentBrowserUI.state().picking');
+  pageWeb.focus();
+  pageWeb.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+  await cancelled;
+  assert.equal(host.agentBrowser.state().picking, false);
+  assert.equal(host.agentBrowser.state().paused, false);
+  console.log('PASS · Comment picks part of the page, attaches a picture of it and puts the comment in the message box; Esc cancels');
+
   await run('agentBrowserUI.act("abPause")');
   await until('agentBrowserUI.state().paused');
   let done = false;

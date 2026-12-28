@@ -666,6 +666,12 @@ class Host {
           // Browsing takes more steps than the API default of 8 calls in 4 rounds.
           toolbox=toolbox?{...mergeToolboxes(toolbox,web),maxCalls:Math.max(toolbox.maxCalls||0,web.maxCalls),maxRounds:Math.max(toolbox.maxRounds||0,web.maxRounds)}:web;
         }
+        // Memory (0.95): read Maxwell memory and propose notes, each allowed by the user. Same assistants as the browser.
+        if(!contextOnly&&!review&&!tool&&this.db.prefs.memoryTools!==false&&(bridgeable||['openai','anthropic','xai'].includes(id))){
+          const mem=require('./memory-tools.cjs').createMemoryToolbox({host:this,chat,history,onStatus:request.onStatus,signal:controller.signal,
+            approve:r=>this.extensions.approveMemory(r,controller.signal,{uuid,id,request:token.request})});
+          toolbox=toolbox?{...mergeToolboxes(toolbox,mem),maxCalls:Math.max(toolbox.maxCalls||0,mem.maxCalls),maxRounds:Math.max(toolbox.maxRounds||0,mem.maxRounds)}:mem;
+        }
         if(toolbox&&!agent)toolbox=projectTools.textResults(toolbox);
       }
       // Background starts (Compare) refresh the list without opening the chat.
@@ -1121,7 +1127,7 @@ class Host {
     // keep working. Settings also work during a swarm, plan or media job.
     const waits=['switch','selection','delete','folder','attachChat','chatFolderAdd','chatFolderRemove','edits','agentOptions','compactChat','compactClear','checkpointRevert','checkpointCommit','readerSnapshot','checkChat',
       'projectUse','projectRoot','projectDetach','projectCreate','manual'];
-    const appWide=['prefs','theme','telegramSettings','spendSettings','scheduleSave','scheduleDelete','inbox','inboxRead','sharedApprove','linkTarget','draft','queue','queueClear','interrupt','steer','board','boardDecide','projectMemory','projectMemorySave','swarmPrefs','promptSave','promptDelete','archive','keepChat','bookmark','tags'];
+    const appWide=['prefs','theme','telegramSettings','spendSettings','scheduleSave','scheduleDelete','inbox','inboxRead','sharedApprove','linkTarget','draft','queue','queueClear','interrupt','steer','board','boardDecide','projectMemory','projectMemorySave','instructionFiles','instructionSave','swarmPrefs','promptSave','promptDelete','archive','keepChat','bookmark','tags'];
     check(!this.lock && (!this.exclusive||appWide.includes(op)), 'Finish or stop the current request first. Settings and themes still work.');
     check(!(waits.includes(op)&&this.jobs.has(chat.uuid)), 'Finish or stop this reply first. Everything else works while it runs.');
     check(!(waits.includes(op)&&this.swarming?.chat===chat.uuid), 'This chat is running a swarm. Open another chat to keep working, or stop the swarm.');
@@ -1132,6 +1138,9 @@ class Host {
     if (op === 'boardDecide') { this.extensions.decideFor({ uuid: data?.uuid, ticket: data?.ticket, allow: data?.allow === true }); return require('./board.cjs').items(this); }
     // Per-project memory: read or replace the notes for the open chat's folder.
     if (op === 'projectMemory') { const m = workspace.memory(this.db, chat); check(m.key, 'Choose a project folder first.'); return { text: m.text, name: m.name, updated: m.updated, limit: workspace.MEMORY_LIMIT }; }
+    // Instruction files (0.95): AGENTS.md, CLAUDE.md and GEMINI.md in the work folder, and MAXWELL.md, side by side.
+    if (op === 'instructionFiles') { check(data?.uuid === undefined || data.uuid === chat.uuid, 'Chat changed.'); return require('./instruction-files.cjs').list(this, chat); }
+    if (op === 'instructionSave') { check(data?.uuid === chat.uuid, 'Chat changed.'); return require('./instruction-files.cjs').save(this, chat, data); }
     if (op === 'swarmPrefs') { const saved = swarm.savePrefs(this, data); this.save(); return saved; }
     if (op === 'projectMemorySave') { check(data?.uuid === chat.uuid, 'Chat changed.'); workspace.saveMemory(this.db, chat, data.text); this.save(); return this.view(); }
     if(['config','login'].includes(op))check(![...this.jobs.values()].some(j=>j.id===id)&&!this.swarming?.ids.includes(id),
@@ -1500,6 +1509,7 @@ class Host {
             if(typeof data.showReasoning==='boolean')db.prefs.showReasoning=data.showReasoning;
             if(typeof data.pdfDocuments==='boolean')db.prefs.pdfDocuments=data.pdfDocuments;
             if(typeof data.assistantBrowser==='boolean')db.prefs.assistantBrowser=data.assistantBrowser;
+            if(typeof data.memoryTools==='boolean')db.prefs.memoryTools=data.memoryTools;
             if(typeof data.spellcheck==='boolean')db.prefs.spellcheck=data.spellcheck;
             if(['windows','moonshine'].includes(data.voiceEngine))db.prefs.voiceEngine=data.voiceEngine;
             if(data.ocrLanguage!==undefined){
