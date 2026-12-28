@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const asar = require('@electron/asar');
 const { NtExecutable, NtExecutableResource, Resource, Data } = require('resedit');
 
@@ -42,6 +43,27 @@ async function archive(stage) {
   }
   asar.uncache(target);
   console.log(`Verified ${files.length} application archive entries.`);
+  // The header holds a SHA-256 for every file. Its own hash goes into Maxwell.exe (0.96).
+  return crypto.createHash('sha256').update(asar.getRawHeader(target).headerString).digest('hex');
+}
+
+// Electron fuses (0.96), flipped in the executable. Index order and defaults come from
+// Electron's build/fuses/fuses.json5 (version 1). RunAsNode stays on: the tool bridge
+// and the PDF reader start Maxwell.exe as Node.
+const FUSE_SENTINEL = 'dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX';
+const FUSES = { 0: '1', 2: '0', 3: '0', 4: '1', 5: '1' }; // run as node, NODE_OPTIONS, --inspect, ASAR integrity, only app.asar
+function fuses(bytes) {
+  const sentinel = Buffer.from(FUSE_SENTINEL, 'ascii');
+  const at = bytes.indexOf(sentinel);
+  assert(at >= 0 && bytes.indexOf(sentinel, at + 1) < 0, 'Expected one Electron fuse wire');
+  const wire = at + sentinel.length;
+  assert.equal(bytes[wire], 1, 'Unknown Electron fuse version');
+  assert(bytes[wire + 1] >= 6, 'Electron has fewer fuses than expected');
+  for (const [i, value] of Object.entries(FUSES)) {
+    assert(['0', '1'].includes(String.fromCharCode(bytes[wire + 2 + Number(i)])), 'Electron fuse ' + i + ' was removed');
+    bytes[wire + 2 + Number(i)] = value.charCodeAt(0);
+  }
+  return bytes;
 }
 
 function icons(stage) {
@@ -53,7 +75,7 @@ function icons(stage) {
   return ico.icons.map(i=>i.data);
 }
 
-function executable(stage) {
+function executable(stage, integrity) {
   const exe = NtExecutable.from(fs.readFileSync(runtime), { ignoreCert: true });
   const resources = NtExecutableResource.from(exe);
   const [group] = Resource.IconGroupEntry.fromEntries(resources.entries);
@@ -68,8 +90,14 @@ function executable(stage) {
     FileVersion: manifest.version, ProductVersion: manifest.version,
   });
   version.outputToResourceEntries(resources.entries);
+  // ASAR integrity on Windows: Electron checks app.asar's header against this resource
+  // and refuses to start if it differs (with the EnableEmbeddedAsarIntegrityValidation fuse).
+  const [language] = version.getAllLanguagesForStringValues();
+  const record = Buffer.from(JSON.stringify([{ file: 'resources\\app.asar', alg: 'SHA256', value: integrity }]), 'utf8');
+  resources.entries.push({ type: 'INTEGRITY', id: 'ELECTRONASAR', lang: language.lang, codepage: language.codepage,
+    bin: record.buffer.slice(record.byteOffset, record.byteOffset + record.length) });
   resources.outputResource(exe);
-  fs.writeFileSync(path.join(stage, 'Maxwell.exe'), Buffer.from(exe.generate()));
+  fs.writeFileSync(path.join(stage, 'Maxwell.exe'), fuses(Buffer.from(exe.generate())));
 }
 
 async function build() {
@@ -77,8 +105,8 @@ async function build() {
   directory(dist);
   const stage = fs.mkdtempSync(path.join(dist, '.relay-build-'));
   try {
-    await archive(stage);
-    executable(stage);
+    const integrity = await archive(stage);
+    executable(stage, integrity);
     directory(out);
     directory(path.join(out, 'resources'));
     directory(path.join(out, 'marks'));

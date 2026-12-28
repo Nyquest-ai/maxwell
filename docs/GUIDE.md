@@ -159,7 +159,7 @@ When a chat needs your approval while you are looking elsewhere, the Windows not
 
 **Inbox** in the sidebar shows a count of what needs you: approvals waiting in any chat, replies that finished in a chat you were not looking at, replies whose [check](#check-after-edits) failed or that did not finish, [comparisons](#compare-assistants) whose assistants have all finished, and an available update. Approvals come first. **Open** or **Review** takes you there. **Mark all read** clears finished replies; approvals and comparisons stay until you answer or end them.
 
-The app restores recent tabs on restart. Closing Maxwell while requests are running asks whether to stop all of them. Interrupted prompts return as drafts and never resend automatically. Guided planning and media generation use their own foreground controls. Existing background chat requests can finish during those operations. Since 0.81 a swarm belongs to the chat it started in, like a reply: that chat waits, and other chats open, send and get replies while the team works. Branches, Compare, merges, scheduled tasks and Telegram tasks wait for the swarm. In [Browser](../WEB-TOOLS.md), press **Ctrl + N** to open the current service again in a separate tab.
+The app restores recent tabs on restart, even after a crash (0.96). Closing Maxwell while requests are running asks whether to stop all of them. Interrupted prompts return as drafts and never resend automatically. Maxwell saves what a reply has written every few seconds, so if Maxwell or the PC stops mid-reply, the reply so far shows under the failure as **What … had written before it ended**. Stopping a reply keeps its text the same way, until you send the next message. A failed reply puts your question back in the message box ahead of anything you typed there meanwhile. Guided planning and media generation use their own foreground controls. Existing background chat requests can finish during those operations. Since 0.81 a swarm belongs to the chat it started in, like a reply: that chat waits, and other chats open, send and get replies while the team works. Branches, Compare, merges, scheduled tasks and Telegram tasks wait for the swarm. In [Browser](../WEB-TOOLS.md), press **Ctrl + N** to open the current service again in a separate tab.
 
 ## Choose a model and reasoning effort
 
@@ -373,7 +373,15 @@ Turn on **Take tasks from Telegram and send their replies back** in **Settings �
 | `/status` | Lists running replies and the Telegram chat's assistant, project and access. |
 | `/inbox` | Lists what is in the [Inbox](#inbox). |
 | `/last` | Sends the last reply again. |
-| `/stop` | Stops the Telegram chat's reply. |
+| `/stop [N]` | Stops the Telegram chat's reply, or chat N from your last `/board`. |
+| `/board` | Lists every chat that needs you, is working or is ready to review, numbered, with **Stop**, **Reply** and **Diff** buttons (0.96). |
+| `/steer [N] text` | Adds text to chat N's running reply, or the Telegram chat's, without stopping it. Assistants that can't take additions get it as the next message. |
+| `/reply N`, `/diff N` | Sends chat N's last reply, or its changes as a `.diff` file. |
+| `/digest` | Sends the daily digest now. |
+
+**The Board on Telegram (0.96).** Numbers from `/board` last an hour. Chat titles and project names appear only with *Include the chat title on each card*, and an approval shows its command or note only with *Include the command line*. Reply text and diffs of chats other than the Telegram chat are sent only with *On the Telegram Board, also send reply text and diffs from every chat*. Approve or deny on the approval's own card.
+
+**Daily digest (0.96).** Set **Daily digest at** in Settings → Telegram. At that time Maxwell sends how many replies finished per assistant, how many did not finish, how many files changed, the Board's counts and what it cost on API keys since the last digest. Chat titles are listed only with the title setting. If the PC was off at that time, it comes when Maxwell next runs.
 
 The Telegram chat starts with no project folder, so its assistant works in a scratch folder with read-only access. To let it work on a project, open the chat in Maxwell and choose a folder and access there. Telegram can never change folders, access or settings. Maxwell accepts messages only from your own private chat with the bot, ignores messages sent before it started listening, and keeps listening only while this setting is on. Anyone who can use your Telegram account can send tasks, so protect it like a password. Reply text is sent to Telegram only for these tasks, and like all bot messages it is not end-to-end encrypted.
 

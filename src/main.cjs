@@ -7,6 +7,12 @@ const cli = require('./cli.cjs');
 const api = require('./api.cjs');
 const { readMeters } = require('./meters.cjs');
 require('./file-window.cjs').registerScheme();
+// Build check (0.96, tools/fuse-check.cjs): prove the fused Maxwell.exe loaded Maxwell's
+// modules from the integrity-checked app.asar, then exit before any profile or lock.
+if (process.env.MAXWELL_FUSE_PROBE === '1' && process.argv.includes('--fuse-probe')) {
+  process.stdout.write('maxwell-fuse-probe ' + require('../package.json').version + '\n', () => app.exit(0));
+  return;
+}
 
 const folders = require('./profile-folder.cjs');
 app.setName('Maxwell');

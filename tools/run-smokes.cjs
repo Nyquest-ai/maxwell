@@ -28,6 +28,8 @@ const SMOKES = ['smoke', 'parallel-chat-smoke', 'parallel-tools-smoke', 'extensi
   'agent-browser-smoke',
   // 0.94: steering, the Board and pull requests.
   'board-smoke', 'context-smoke',
+  // 0.96: kill Maxwell mid-reply and open the profile again.
+  'crash-smoke',
   // 0.93.2: file previews, with the fixtures npm run verify makes from dist/test-python (SETUP.md).
   'file-smoke'];
 const TIMEOUT = 5 * 60_000;

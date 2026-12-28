@@ -155,8 +155,11 @@ try{
   if(Array.isArray(saved))openTabs=[...new Set(saved.filter(x=>typeof x==='string'))];
 }catch{}
 const tabTools=new Map();
+let tabsSeeded=false,tabsSent='';
 function tabRows(){
   const byId=new Map(state.list.map(t=>[t.uuid,t]));
+  // The profile's copy (0.96) survives a crash; add its tabs once at start.
+  if(!tabsSeeded&&Array.isArray(state.openTabs)){tabsSeeded=true;for(const uuid of state.openTabs)if(typeof uuid==='string'&&!openTabs.includes(uuid))openTabs.push(uuid);}
   openTabs=openTabs.filter(uuid=>byId.has(uuid));
   for(const t of state.list){
     if((t.running||t.uuid===state.chat.uuid)&&!openTabs.includes(t.uuid))openTabs.push(t.uuid);
@@ -164,7 +167,9 @@ function tabRows(){
   for(const uuid of tabTools.keys())if(!byId.has(uuid))tabTools.delete(uuid);
   const keep=new Set(openTabs.slice(-24));
   keep.add(state.chat.uuid);
-  try{localStorage.setItem(tabKey,JSON.stringify(openTabs.filter(uuid=>keep.has(uuid)||byId.get(uuid).running)));}catch{}
+  const kept=openTabs.filter(uuid=>keep.has(uuid)||byId.get(uuid).running),json=JSON.stringify(kept);
+  try{localStorage.setItem(tabKey,json);}catch{}
+  if(json!==tabsSent){tabsSent=json;call('tabs',{tabs:kept}).catch(()=>{});}
   return openTabs.map(uuid=>byId.get(uuid));
 }
 function activity(t){
@@ -542,6 +547,8 @@ function notices() {
         html+='<div class="notice warn"><span>'+esc(message)+'</span>'+
           btn('retryContext','eye','Use chat only')+btn('attach','attach','Attach excerpt')+'</div>';
       }else html+='<div class="notice warn">'+esc(c.failure)+action+'</div>';
+      // What it had written before it ended (0.96): after Stop, a failure or a crash.
+      if(c.partial?.text)html+='<details class="notice partial"><summary>'+esc('What '+metalabel(c.partial.id)+' had written before it ended')+'</summary><pre>'+esc(c.partial.text)+'</pre></details>';
       if(c.failedCheckpoint)html+='<div class="notice">'+esc('The reply changed '+changeCount(c.failedCheckpoint)+' before it ended.')+
         btn('diffOpen','code','Review and undo','','','failed')+'</div>';
     }

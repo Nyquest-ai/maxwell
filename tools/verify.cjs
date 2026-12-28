@@ -5,7 +5,8 @@
 //   npm run verify -- --only unit,smokes   just those steps
 //
 // Steps: release files agree on the version, npm run check, the unit tests
-// with a coverage report, the Python reader tests, a fresh build, and every
+// with a coverage report, the Python reader tests, a fresh build, the built
+// Maxwell.exe's fuses and ASAR integrity (0.96), and every
 // packaged UI smoke test. Full output for each step is in dist/verify-logs.
 // A passing run on a clean tree is recorded in dist/verify-logs/summary.json;
 // tools/release-guard.cjs will not prepare an installer without one for the
@@ -115,6 +116,10 @@ const STEPS = [
   { name: 'build', label: 'npm run build', async run(log) {
     await must(await node(['build.cjs'], log), 'build');
     return 'dist/Maxwell ' + require('../package.json').version;
+  } },
+  { name: 'fuses', label: 'Built Maxwell.exe fuses and integrity', async run(log) {
+    const result = await must(await node(['tools/fuse-check.cjs'], log, { timeout: 5 * 60_000 }), 'fuse check');
+    return (/PASS · (\d+) checks/.exec(result.tail) || [])[0] || 'PASS';
   } },
   { name: 'smokes', label: 'Packaged UI smoke tests', async run(log) {
     const { SMOKES, skipList } = require('./run-smokes.cjs');

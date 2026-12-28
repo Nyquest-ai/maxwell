@@ -216,7 +216,9 @@ function finish(db, chat, response, failure) {
   if (failure) {
     chat.failure = failure;
     chat.failedProvider = pending.id;
-    chat.draft = question;
+    // The question comes back to the message box, ahead of anything typed there meanwhile (0.96).
+    const typed = typeof chat.draft === 'string' ? chat.draft.trim() : '';
+    chat.draft = typed && typed !== question.trim() && !question.includes(typed) ? (question + '\n\n' + typed).slice(0, 32000) : question;
     if (event) event.state = 'failed';
   } else {
     const { id, at } = pending;
@@ -284,6 +286,12 @@ function restore(db) {
   for (const t of db.threads) delete t.temporary;
   if (!db.threads.length) db.threads.push(thread());
   if (!db.threads.some(t => t.uuid === db.active)) db.active = db.threads[0].uuid;
+  // Open tabs (0.96): chat IDs that still exist.
+  if (db.openTabs !== undefined) {
+    const known = new Set(db.threads.map(t => t.uuid));
+    db.openTabs = Array.isArray(db.openTabs) ? [...new Set(db.openTabs.filter(u => typeof u === 'string' && known.has(u)))].slice(-40) : [];
+    if (!db.openTabs.length) delete db.openTabs;
+  }
   // Bookmarks and tags (0.91).
   require('./marks.cjs').restore(db);
   // Archived chats (0.89) stay out of the chat list until unarchived.
@@ -297,7 +305,13 @@ function restore(db) {
   if (!db.configs || typeof db.configs !== 'object') db.configs = {};
   for (const id of providers) db.configs[id] ??= { model: '', effort: '', budget: 200 };
   for (const id of providers) db.configs[id].effort ??= '';
-  for (const c of db.threads) if (c.pending) finish(db, c, null, 'Maxwell closed before the reply finished. Verify any changes and provider usage before resending.');
+  // What a reply had written before it ended (0.96), kept with the failure until the next message.
+  for (const c of db.threads) if (c.partial !== undefined && !(c.partial && typeof c.partial.text === 'string' && c.partial.text.length <= 20000 && providers.includes(c.partial.id))) delete c.partial;
+  for (const c of db.threads) if (c.pending) {
+    const saved = c.pending.partial;
+    if (typeof saved === 'string' && saved.trim() && providers.includes(c.pending.id)) c.partial = { text: saved.slice(-20000), id: c.pending.id, at: c.pending.at || 0 };
+    finish(db, c, null, 'Maxwell closed before the reply finished. Verify any changes and provider usage before resending.');
+  }
   return db;
 }
 function summarize(db, meters = {}, now = Date.now()) {

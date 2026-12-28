@@ -9,7 +9,7 @@ const { STEPS, options, coverage, releaseFiles } = require('../tools/verify.cjs'
 const root = path.join(__dirname, '..');
 
 test('verify runs every step in release order and parses its options', () => {
-  assert.deepEqual(STEPS.map(s => s.name), ['release-files', 'check', 'unit', 'python', 'build', 'smokes']);
+  assert.deepEqual(STEPS.map(s => s.name), ['release-files', 'check', 'unit', 'python', 'build', 'fuses', 'smokes']);
   assert.deepEqual(options([]), { strict: false, only: [] });
   assert.deepEqual(options(['--strict', '--only', 'unit,smokes']), { strict: true, only: ['unit', 'smokes'] });
   assert.throws(() => options(['--only']), /Give step names/);

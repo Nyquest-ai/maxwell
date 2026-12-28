@@ -131,6 +131,11 @@ class Host {
     if (this.db.telegramChat !== undefined && !this.db.threads.some(t => t.uuid === this.db.telegramChat)) delete this.db.telegramChat;
     this.tasks = new RemoteTasks(this);
     this.remote.onMessage = text => this.tasks.message(text);
+    // The Board's Stop, Reply and Diff buttons, and the daily digest (0.96).
+    this.remote.onAction = (kind, uuid) => this.tasks.action(kind, uuid);
+    if (this.db.telegramDigestAt !== undefined && !Number.isFinite(this.db.telegramDigestAt)) delete this.db.telegramDigestAt;
+    this.digestTimer = setInterval(() => { try { this.tasks.tick(); } catch (e) { this.diagnostics.record({ provider: 'system', kind: 'check', outcome: 'error', code: 'TELEGRAM_DIGEST' }); } }, 60_000);
+    this.digestTimer.unref?.();
     // Say once that Maxwell was updated, however it was installed. A new profile is not an update.
     updater.moveFormerRepo(this.db.prefs);
     // A saved project library that was moved into the Maxwell folder (0.79) is the default now.
@@ -156,6 +161,7 @@ class Host {
     this.swarming?.controller.abort();
     for(const job of this.jobs.values())job.controller.abort();
     this.scheduler?.stopAll();
+    clearInterval(this.digestTimer);
     this.remote?.stopAll();
   }
   // A short profile transaction can roll back its snapshot, e.g. if an
@@ -407,7 +413,7 @@ class Host {
       updated:this.updated?{...this.updated,items:whatsNew.version===this.updated.version?whatsNew.items:[]}:null,
       mcp:this.extensions.summary(), media: studio.mediaStatus(this), usage: summarize(this.db, this.meters), running: !!this.active, labels,
       spend: costs.summary(this.db), chatCost: costs.chatCost(rawChat, this.db.prefs), schedules: this.scheduler.list(), projectCheck: projectChecks.rule(this.db, rawChat.folder), compares: compare.summary(this.db, rawChat), inbox: inbox.items(this).length,
-      telegram: { token: !!secrets.telegram } };
+      telegram: { token: !!secrets.telegram }, openTabs: this.db.openTabs || null };
   }
   // Update settings and the last check. URLs and tokens stay in this process.
   updateView() {
@@ -593,6 +599,7 @@ class Host {
     costs.guard(this.db,id);
     const before = structuredClone(this.db);
     delete chat.failedCheckpoint;
+    delete chat.partial;
     const {entry:usageEntry}=start(this.db, text);
     // Count automatic fix rounds until the user writes again.
     if(fixing)chat.fixRound=(chat.fixRound||0)+1;else delete chat.fixRound;
@@ -609,7 +616,7 @@ class Host {
     this.jobs.set(uuid,job);
     const progress=(kind,text)=>{
       if(this.jobs.get(uuid)!==job||controller.signal.aborted||typeof text!=='string')return;
-      if(kind==='delta')job.stream=(job.stream+text).slice(-2_000_000);
+      if(kind==='delta'){job.stream=(job.stream+text).slice(-2_000_000);this.keepPartial(job);}
       else job.status=text;
       this.push(kind,{...token,text});
     };
@@ -752,7 +759,9 @@ class Host {
         const event=this.db.usage.find(item=>item.request===token.request);
         if(event)event.usage=failedUsage;
       }
+      const written=failure?String(job.stream||'').trim():'';
       finish(this.db,target,response,failure);
+      if(written)target.partial={text:job.stream.slice(-20000),id,at:target.updated};else delete target.partial;
       if(response?.model&&typeof response.model==='string'){
         const event=this.db.usage.find(item=>item.request===token.request);
         if(event)event.model=response.model.slice(0,200);
@@ -876,6 +885,16 @@ class Host {
     }
     if(live?.pending?.request===request&&this.jobs.has(live.uuid))return {...this.followUp('queue',{uuid:live.uuid,text}),steered:false};
     return {steered:false,ended:true,text,view:this.view()};
+  }
+  // Never lose work (0.96): save what a reply has written so far, at most every 5 seconds,
+  // so a crash or power cut keeps it. Restoring the profile turns it into chat.partial.
+  keepPartial(job,now=Date.now()){
+    if(now-(job.partialAt||0)<5000||this.transaction)return;
+    job.partialAt=now;
+    const live=this.db.threads.find(t=>t.uuid===job.uuid);
+    if(!live?.pending||live.pending.request!==job.request)return;
+    live.pending.partial=job.stream.slice(-20000);
+    try{this.save({indexOnly:true});}catch{}
   }
   // Whether the open chat's reply takes steering now (0.94).
   steerable(uuid){return typeof this.jobs.get(uuid)?.steering?.send==='function';}
@@ -1127,7 +1146,7 @@ class Host {
     // keep working. Settings also work during a swarm, plan or media job.
     const waits=['switch','selection','delete','folder','attachChat','chatFolderAdd','chatFolderRemove','edits','agentOptions','compactChat','compactClear','checkpointRevert','checkpointCommit','readerSnapshot','checkChat',
       'projectUse','projectRoot','projectDetach','projectCreate','manual'];
-    const appWide=['prefs','theme','telegramSettings','spendSettings','scheduleSave','scheduleDelete','inbox','inboxRead','sharedApprove','linkTarget','draft','queue','queueClear','interrupt','steer','board','boardDecide','projectMemory','projectMemorySave','instructionFiles','instructionSave','swarmPrefs','promptSave','promptDelete','archive','keepChat','bookmark','tags'];
+    const appWide=['prefs','theme','telegramSettings','spendSettings','scheduleSave','scheduleDelete','inbox','inboxRead','sharedApprove','linkTarget','draft','queue','queueClear','interrupt','steer','board','boardDecide','projectMemory','projectMemorySave','instructionFiles','instructionSave','swarmPrefs','promptSave','promptDelete','archive','keepChat','bookmark','tags','tabs'];
     check(!this.lock && (!this.exclusive||appWide.includes(op)), 'Finish or stop the current request first. Settings and themes still work.');
     check(!(waits.includes(op)&&this.jobs.has(chat.uuid)), 'Finish or stop this reply first. Everything else works while it runs.');
     check(!(waits.includes(op)&&this.swarming?.chat===chat.uuid), 'This chat is running a swarm. Open another chat to keep working, or stop the swarm.');
@@ -1287,6 +1306,17 @@ class Host {
       }
       const result = await checkpoints.revert(cp, { file: data.file, hunk: data.hunk });
       return { ...result, diff: await checkpoints.diff(cp) };
+    }
+    if (op === 'tabs') {
+      // Open tabs (0.96) live in the profile too, which is on disk at once; the window's
+      // own storage can lose its last writes when Maxwell is killed.
+      check(Array.isArray(data?.tabs) && data.tabs.length <= 200, 'Tabs changed.');
+      const known = new Set(this.db.threads.map(t => t.uuid));
+      const next = [...new Set(data.tabs.filter(u => typeof u === 'string' && known.has(u)))].slice(-40);
+      if (JSON.stringify(next) === JSON.stringify(this.db.openTabs || [])) return { ok: true };
+      this.db.openTabs = next;
+      this.save({ indexOnly: true });
+      return { ok: true };
     }
     if (op === 'draft') {
       // Typing saves often. Undo this one field on failure instead of cloning the whole profile.

@@ -20,14 +20,23 @@
 // the host, which runs them in its Telegram chat and sends that chat's
 // replies back. Messages from anyone else, and messages sent before Maxwell
 // started listening, are ignored.
+//
+// The Board on Telegram (0.96) needs tasks on. /board lists chats with Stop,
+// Reply and Diff buttons (b:<action>:<chat uuid>), accepted only from the
+// configured private chat. Titles and project names follow the chat title
+// setting; reply text and diffs leave the PC only for the Telegram chat, or
+// for every chat when "share" is on. The daily digest (digest = "HH:MM")
+// sends counts and spending at that time, and is send-only.
 const API = 'https://api.telegram.org/bot';
 const TOKEN = /^\d{5,16}:[A-Za-z0-9_-]{30,60}$/;
 const CHAT = /^[1-9]\d{0,19}$/;
 const TICKET = /^[0-9a-f-]{36}$/;
 const BUTTON = /^g:([ad]):([0-9a-f-]{36})$/;
+const BOARD_BUTTON = /^b:([sdr]):([0-9a-f-]{36})$/;
+const DIGEST = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const SAFE = /[^\p{L}\p{N} ._:/()&+,'-]/gu;
 const UPDATES = ['message', 'callback_query'];
-const OFF = { enabled: false, chatId: '', title: false, finished: false, commands: false, tasks: false };
+const OFF = { enabled: false, chatId: '', title: false, finished: false, commands: false, tasks: false, share: false, digest: '' };
 const CHUNK = 3900;
 const RISK = { low: 'Low', medium: 'Medium', high: 'High' };
 const MAX_COMMAND = 300;
@@ -51,7 +60,10 @@ function checkSettings(data = {}, hasToken = false) {
   const chatId = String(data.chatId ?? '').trim();
   if (chatId && !CHAT.test(chatId)) throw Error('Enter your numeric Telegram chat ID, or use Find my chat.');
   if (enabled && (!hasToken || !chatId)) throw Error('Add the bot token and your chat ID before turning this on.');
-  return { enabled, chatId, title: data.title === true, finished: data.finished === true, commands: data.commands === true, tasks: enabled && data.tasks === true };
+  const digest = typeof data.digest === 'string' ? data.digest.trim() : '';
+  if (digest && !DIGEST.test(digest)) throw Error('Choose a digest time such as 08:00, or leave it off.');
+  return { enabled, chatId, title: data.title === true, finished: data.finished === true, commands: data.commands === true,
+    tasks: enabled && data.tasks === true, share: data.share === true, digest: enabled ? digest : '' };
 }
 function settings(prefs = {}) {
   try { return checkSettings(prefs.telegram || {}, true); } catch { return { ...OFF }; }
@@ -75,8 +87,8 @@ const wait = (ms, signal) => new Promise(resolve => {
 });
 
 class Telegram {
-  constructor({ getPrefs, getToken, fetch = globalThis.fetch, log = () => {}, delay = wait, onMessage = null }) {
-    Object.assign(this, { getPrefs, getToken, fetch, log, delay, onMessage });
+  constructor({ getPrefs, getToken, fetch = globalThis.fetch, log = () => {}, delay = wait, onMessage = null, onAction = null }) {
+    Object.assign(this, { getPrefs, getToken, fetch, log, delay, onMessage, onAction });
     this.since = 0;
     this.open = new Map();
     this.polling = null;
@@ -104,6 +116,24 @@ class Telegram {
       if (signal?.aborted) throw failure('Stopped.', 'ABORTED');
       throw failure(timer.aborted ? 'Telegram did not answer in time.' : 'Maxwell could not reach Telegram.', 'TELEGRAM_NETWORK');
     }
+    let reply = null;
+    try { reply = await response.json(); } catch {}
+    if (!response.ok || reply?.ok !== true) throw describe(response.status, reply?.description);
+    return reply.result;
+  }
+
+  // A file (a reply's diff) to the configured chat. Telegram takes files as multipart form data.
+  async document(name, text, caption = '') {
+    if (!this.on) return;
+    const token = this.getToken();
+    const form = new FormData();
+    form.append('chat_id', this.config.chatId);
+    if (caption) form.append('caption', String(caption).slice(0, 900));
+    form.append('document', new Blob([String(text ?? '')], { type: 'text/x-diff' }), String(name).replace(/[^\w.-]+/g, '-').slice(0, 80) || 'changes.diff');
+    let response;
+    try {
+      response = await this.fetch(API + token + '/sendDocument', { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30_000), body: form });
+    } catch { throw failure('Maxwell could not reach Telegram.', 'TELEGRAM_NETWORK'); }
     let reply = null;
     try { reply = await response.json(); } catch {}
     if (!response.ok || reply?.ok !== true) throw describe(response.status, reply?.description);
@@ -184,6 +214,8 @@ class Telegram {
     if (update?.message) return this.message(update.message);
     const q = update?.callback_query;
     if (!q || typeof q.id !== 'string') return;
+    const board = BOARD_BUTTON.exec(typeof q.data === 'string' ? q.data : '');
+    if (board) return this.boardButton(q, board[1], board[2]);
     const match = BUTTON.exec(typeof q.data === 'string' ? q.data : '');
     const record = match && this.open.get(match[2]);
     const valid = record && String(q.from?.id) === record.chatId && String(q.message?.chat?.id) === record.chatId &&
@@ -205,6 +237,16 @@ class Telegram {
     record.finish(ok, 'telegram');
   }
 
+  // Stop, Reply or Diff on a /board message, only from your own private chat while tasks are on.
+  boardButton(q, action, uuid) {
+    const { chatId } = this.config;
+    const answer = text => this.call('answerCallbackQuery', { callback_query_id: q.id, text }).catch(() => {});
+    if (!this.listening || typeof this.onAction !== 'function' || String(q.from?.id) !== chatId || String(q.message?.chat?.id) !== chatId ||
+        q.message?.chat?.type !== 'private') return answer('This board is closed.');
+    answer({ s: 'Stopping…', r: 'Sending the reply…', d: 'Sending the changes…' }[action]);
+    Promise.resolve().then(() => this.onAction({ s: 'stop', r: 'reply', d: 'diff' }[action], uuid)).catch(error => this.log(error?.code || 'TELEGRAM_TASK'));
+  }
+
   // A text message from the configured private chat, sent after Maxwell
   // started listening, while tasks are on.
   message(m) {
@@ -214,14 +256,15 @@ class Telegram {
     Promise.resolve().then(() => this.onMessage(m.text.slice(0, 4096).toWellFormed())).catch(error => this.log(error?.code || 'TELEGRAM_TASK'));
   }
   // Plain text to the configured chat, in parts Telegram accepts.
-  async send(text, { max = 4 } = {}) {
+  async send(text, { max = 4, buttons = null } = {}) {
     if (!this.on) return;
     const { chatId } = this.config;
     const all = String(text ?? '').replace(/\0/g, '').toWellFormed().trim() || '(empty)';
     const parts = [];
     for (let i = 0; i < all.length && parts.length < max; i += CHUNK) parts.push(all.slice(i, i + CHUNK));
     if (all.length > CHUNK * max) parts[max - 1] = parts[max - 1].slice(0, CHUNK - 40) + '\n… The rest is in Maxwell.';
-    for (const part of parts) await this.call('sendMessage', { chat_id: chatId, text: part });
+    for (const [i, part] of parts.entries()) await this.call('sendMessage', { chat_id: chatId, text: part,
+      ...(buttons?.length && i === parts.length - 1 && { reply_markup: { inline_keyboard: buttons } }) });
   }
 
   // Replace the buttons with the outcome.
@@ -284,9 +327,10 @@ class Telegram {
 
   stopAll() {
     this.onMessage = null;
+    this.onAction = null;
     for (const ticket of [...this.open.keys()]) this.settle(ticket, false);
     this.polling?.abort();
   }
 }
 
-module.exports = { Telegram, checkSettings, checkToken, settings, clean, CHUNK };
+module.exports = { Telegram, checkSettings, checkToken, settings, clean, CHUNK, DIGEST };

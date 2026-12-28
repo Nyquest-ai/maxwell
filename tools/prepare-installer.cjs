@@ -79,6 +79,7 @@ const extra = {
   '0.94.1': 'Updates show up within the hour, and when you open Maxwell again. ',
   '0.95.0': 'Memory that follows you across assistants, instruction files side by side, and Comment and Take over in the Maxwell browser. ',
   '0.95.1': 'Updates no longer show a terminal window. ',
+  '0.96.0': 'The Board and a daily digest on Telegram, nothing lost in a crash, and a locked-down Maxwell.exe. ',
   '0.79.0': 'The Maxwell folder, with shared context for every assistant. ',
   '0.78.0': 'Updates come from the current Maxwell repository. ',
   '0.77.0': 'Codex can edit projects again on Windows, and Easy Swarm checks itself. ',
