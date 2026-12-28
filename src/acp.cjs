@@ -187,8 +187,11 @@ async function runAcp(options) {
   const { prompt, model = '', effort = '', cwd, signal, onDelta, onStatus, session, approveCommand, policy, reasoning } = options;
   // Extra folders (0.85), checked again now: existing, not protected, not inside the project.
   const extras = require('./folders.cjs').usable(options.folders, cwd);
-  const id = options.id === 'opencode' ? 'opencode' : 'antigravity', guarded = id === 'opencode';
-  const name = id === 'opencode' ? 'OpenCode' : 'Antigravity';
+  // ACP agents (0.97) bring their own program and arguments, and are held to OpenCode's rule.
+  const slot = /^acp[123]$/.test(options.id) ? options.id : '';
+  const id = slot || (options.id === 'opencode' ? 'opencode' : 'antigravity'), guarded = id === 'opencode' || !!slot;
+  const name = slot ? String(options.agent?.name || 'The agent') : id === 'opencode' ? 'OpenCode' : 'Antigravity';
+  if (slot) require('./acp-agents.cjs').validate({ ...options.agent, slot });
   signal?.throwIfAborted();
   if (typeof prompt !== 'string' || !prompt.trim()) throw Error('Enter a prompt.');
   // Per-command review passes approveCommand; a picture reply without it passes the access policy.
@@ -198,13 +201,13 @@ async function runAcp(options) {
   checkSession(session, id);
   const choice = cli.cliModelArgs(id, model, effort);
   const modelId = choice[0] === '--model' ? choice[1] : '';
-  const found = await findCli(id);
+  const found = slot ? { available: !!fs.statSync(options.agent.command, { throwIfNoEntry: false })?.isFile(), path: options.agent.command, detail: name + '’s program was not found. Add the agent again in Connections.' } : await findCli(id);
   if (!found.available) throw Error(found.detail);
   const env = cli.childEnv(id, effort);
   if (id === 'opencode') env.OPENCODE_CONFIG_CONTENT = cli.opencodeConfig((await cli._internal.compat(id, found.path).catch(() => ({}))).version);
   if (!fs.statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw Error('Select an existing local project folder.');
   signal?.throwIfAborted();
-  const child = childProcess.spawn(found.path, ['acp'], { cwd, shell: false, windowsHide: true, env, stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = childProcess.spawn(found.path, slot ? options.agent.args : ['acp'], { cwd, shell: false, windowsHide: true, env, stdio: ['pipe', 'pipe', 'pipe'] });
   const log = activityLog(cwd);
   let context, text = '', stderr = '', waiting = 0, sessionId = '', usage, idleTimer, ceiling, settled = false, thought = '', block = '';
   const seen = new Map(), asked = new Set();
@@ -255,8 +258,8 @@ async function runAcp(options) {
           // OpenCode was told to ask first; a change or command that never asked means its own rules overrode Maxwell's.
           if (guarded && call.status === 'completed' && GUARDED.includes(call.kind) && !asked.has(id2(u))) {
             if (sessionId) rpc.notify('session/cancel', { sessionId });
-            finish(Object.assign(Error('OpenCode ran ' + JSON.stringify(String(call.title || call.kind).slice(0, 120)) + ' without asking Maxwell, so Maxwell stopped the reply. ' +
-              'Check managed or global OpenCode permission settings, and review the changes with Review and undo.'), { code: 'ACP_UNASKED' }));
+            finish(Object.assign(Error(name + ' ran ' + JSON.stringify(String(call.title || call.kind).slice(0, 120)) + ' without asking Maxwell, so Maxwell stopped the reply. ' +
+              (slot ? 'Check the agent’s own permission settings, and review the changes with Review and undo.' : 'Check managed or global OpenCode permission settings, and review the changes with Review and undo.')), { code: 'ACP_UNASKED' }));
             return;
           }
           if (call.status === 'completed') {
@@ -289,7 +292,7 @@ async function runAcp(options) {
       setTimeout(() => finish(new DOMException('Stopped.', 'AbortError')), 3000).unref?.();
     };
     signal?.addEventListener('abort', cancel, { once: true });
-    child.on('error', () => finish(Error(id === 'opencode' ? 'Could not launch opencode. Check your OpenCode installation.' : 'Could not launch agy. Check your Antigravity installation.')));
+    child.on('error', () => finish(Error(slot ? 'Could not start ' + name + '. Check its program in Connections.' : id === 'opencode' ? 'Could not launch opencode. Check your OpenCode installation.' : 'Could not launch agy. Check your Antigravity installation.')));
     child.stdin.on('error', () => {});
     child.stderr.setEncoding('utf8').on('data', chunk => { stderr = (stderr + chunk).slice(-8192); });
     child.on('close', code => finish(failure(id, stderr || name + ' stopped (exit ' + code + ').')));
@@ -320,7 +323,9 @@ async function runAcp(options) {
         sessionId = created.sessionId;
         opened = created;
       }
-      if (id === 'opencode') {
+      if (slot) {
+        // An added agent keeps its own default mode; Maxwell's rules decide each request it asks about.
+      } else if (id === 'opencode') {
         // OpenCode's modes are its agents: plan when this reply may not edit, build otherwise, if it offers them.
         const modes = (opened?.modes?.availableModes || []).map(m => m?.id);
         const mode = policy?.edits ? 'build' : 'plan';

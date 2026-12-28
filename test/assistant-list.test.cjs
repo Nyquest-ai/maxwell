@@ -19,7 +19,7 @@ function loadAssistantList(fixture) {
 }
 
 function makeState(overrides = {}) {
-  const ids = ['codex', 'claude', 'antigravity', 'grok', 'opencode', 'nyquest', 'openai', 'anthropic', 'xai', 'googleai', 'local'];
+  const ids = ['codex', 'claude', 'antigravity', 'grok', 'opencode', 'acp1', 'acp2', 'acp3', 'nyquest', 'openai', 'anthropic', 'xai', 'googleai', 'local'];
   const connections = Object.fromEntries(ids.map(id => [id, { available: false, saved: false, env: false, listed: false, signedIn: null }]));
   connections.local.available = true;
   const usage = Object.fromEntries(ids.map(id => [id, { used: 0, warning: false, score: 0 }]));
@@ -41,4 +41,13 @@ test('assistantList always includes Nyquest and Local model', () => {
 
   const withOpenCode = loadAssistantList(makeState({ connections: { opencode: { available: true }, nyquest: { saved: true, available: true } } }));
   assert.deepEqual([...withOpenCode.assistantList()], ['codex', 'claude', 'antigravity', 'grok', 'opencode', 'nyquest', 'local']);
+});
+
+test('an ACP agent slot is listed only once added, or while its chat is open', () => {
+  const none = loadAssistantList(makeState({ usage: { acp2: { used: 3 } } }));
+  assert.ok(![...none.assistantList()].includes('acp2'));
+  const one = loadAssistantList(makeState({ connections: { acp2: { available: true, path: 'C:\\Tools\\agent.exe' } } }));
+  assert.deepEqual([...one.assistantList()], ['codex', 'claude', 'antigravity', 'grok', 'acp2', 'nyquest', 'local']);
+  const open = loadAssistantList(makeState({ chatId: 'acp3' }));
+  assert.ok([...open.assistantList()].includes('acp3'));
 });

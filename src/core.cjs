@@ -4,12 +4,14 @@ const labels = {
   codex: 'Codex', claude: 'Claude', antigravity: 'Antigravity', grok: 'Grok Build', opencode: 'OpenCode', nyquest: 'Nyquest',
   openai: 'OpenAI API', anthropic: 'Claude API', xai: 'Grok API', googleai: 'Gemini API', local: 'Local model', imported: 'Imported', chatgpt: 'ChatGPT', google: 'Google media', gambit: 'Maxwell Swarm',
   // Imported Gemini chats (0.56). Not a connection.
-  gemini: 'Gemini'
+  gemini: 'Gemini',
+  // ACP agents (0.97): names come from Connections (acp-agents.cjs applyLabels).
+  acp1: 'ACP agent 1', acp2: 'ACP agent 2', acp3: 'ACP agent 3'
 };
 const providers = Object.keys(labels).filter(id => !['imported','chatgpt','google','gambit','gemini'].includes(id));
 // The coding assistants that run as local CLIs; the rest are API connections.
 // OpenCode (0.68) is optional and runs over ACP only.
-const agents = ['codex', 'claude', 'antigravity', 'grok', 'opencode'];
+const agents = ['codex', 'claude', 'antigravity', 'grok', 'opencode', 'acp1', 'acp2', 'acp3'];
 const cap = 64000;
 const contextCaps = [64000, 128000, 256000];
 const day = 86400000;
@@ -274,7 +276,7 @@ function restore(db) {
     const n = c.native;
     // OpenCode names its sessions ses_… (0.89; before, a restart dropped them).
     if (n !== undefined && !(n && agents.includes(n.provider) && typeof n.session === 'string' &&
-        (n.provider === 'opencode' ? /^ses_[A-Za-z0-9]{8,64}$/ : /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).test(n.session) &&
+        (n.provider === 'opencode' ? /^ses_[A-Za-z0-9]{8,64}$/ : /^acp[123]$/.test(n.provider) ? /^[A-Za-z0-9][\w.:-]{0,127}$/ : /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).test(n.session) &&
         typeof n.key === 'string' && Number.isInteger(n.turns) && Number.isFinite(n.at))) delete c.native;
     else if (n?.imported !== undefined && n.imported !== true) delete n.imported;
   }

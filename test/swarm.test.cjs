@@ -268,10 +268,11 @@ test('Stop for the swarm chat stops the team from another chat', async t => {
   assert.equal(host.workingCount,0);
 });
 
-test('source inspection is opt-in, read-only stays read-only and all nine providers can work together', async t => {
+test('source inspection is opt-in, read-only stays read-only and every provider can work together', async t => {
   const { cmd, start, calls, source, host } = await fixture(t);
   await cmd('edits',{allow:true});
   for (const id of ['openai','anthropic','xai','googleai']) await cmd('config',{id,key:'test-key',model:'',budget:30});
+  for (const id of ['acp1','acp2','acp3']) await cmd('acpSave',{slot:id,name:'Agent '+id,command:process.execPath,args:[]});
   const assignments = providers.map(id => ({id,task:'Review'}));
   const result = await start({inspect:true,assignments});
   assert.equal(calls.length,providers.length);

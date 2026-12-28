@@ -460,6 +460,8 @@ test('two Codex conversations can independently review the same MCP server while
 
 for (const id of agents) test(id + ' handles a reviewed tool round without exposing the CLI protocol to chat', async t => {
   const f = await fixture(t, { bridge: false });
+  // An ACP agent slot (0.97) is added in Connections first.
+  if (/^acp[123]$/.test(id)) await f.cmd('acpSave',{slot:id,name:'Test agent',command:process.execPath,args:[]});
   await f.cmd('switch',{id});
   await f.attach();
   const pending = await f.start();

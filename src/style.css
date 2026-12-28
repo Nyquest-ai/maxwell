@@ -327,6 +327,7 @@ h1{font:650 clamp(27px,2.55vw,41px)/1.2 'Segoe UI Variable Display','Segoe UI',s
 #caption button:hover{color:var(--accent)}
 .notice{display:flex;align-items:center;gap:9px;flex-wrap:wrap;background:var(--soft);color:var(--accent);font-size:13px;padding:9px 13px;border-radius:12px;margin-bottom:11px;overflow-wrap:anywhere}
 .notice.partial{display:block;color:var(--text)}.notice.partial summary{cursor:pointer;color:var(--accent)}.notice.partial pre{white-space:pre-wrap;font:inherit;margin:8px 0 0;max-height:320px;overflow:auto}
+.acpList{display:grid;gap:8px;max-height:280px;overflow:auto;margin-bottom:8px}.acpRow{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;padding:8px 10px;border:1px solid var(--line);border-radius:8px}.acpRow>div:first-child{display:grid;gap:2px;min-width:0}.acpRow small{overflow-wrap:anywhere}.acpRow .row{flex:none}
 .notice button{margin-left:auto;color:inherit;font-weight:650;padding:3px}
 .warn{background:var(--warning);color:var(--warn)}
 .messages{padding:34px 0 10px;user-select:text}

@@ -218,6 +218,8 @@ async function discover() {
 // Let the vendor CLI check its own credentials. Never expose status output,
 // account names, email addresses, organizations, or account identifiers.
 async function loginStatus({ id, cwd }) {
+  // An ACP agent signs in its own way; a reply that needs it says so.
+  if (isAcpSlot(id)) return null;
   const args = {
     codex: ['login', 'status'],
     claude: ['auth', 'status', '--json'],
@@ -335,6 +337,7 @@ const CLAUDE_VERSIONS = require('./claude-models.cjs');
 
 // Suggestions only. Provider availability and org-specific caps can vary.
 function fallbackModels(id) {
+  if (isAcpSlot(id)) return [{ id: '', label: 'Agent default', efforts: [], isDefault: true, description: 'The model set in the agent itself.' }];
   if (id === 'claude') return [
     ...CLAUDE_VERSIONS.map(([id, label, defaultEffort, levels = COMMON]) => ({
       id, label: 'Claude ' + label, kind: 'version', efforts: [...levels],
@@ -363,6 +366,7 @@ function fallbackModels(id) {
 }
 
 function cliModelArgs(id, model = '', effort = '') {
+  if (isAcpSlot(id)) return [];
   if (!Object.hasOwn(CLIS, id)) throw new Error('Unknown CLI provider.');
   if (typeof model !== 'string' || (model && !MODEL_ID.test(model))) throw new Error('Check the model name.');
   if (effort !== '') {
@@ -413,7 +417,10 @@ function agyWebReads(question) {
 // Validate before use so an ID can never be read as a flag.
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OPENCODE_SESSION = /^ses_[A-Za-z0-9]{8,64}$/;
-const sessionPattern = id => id === 'opencode' ? OPENCODE_SESSION : SESSION_ID;
+// ACP agents (0.97) name sessions their own way; plain IDs only, never a flag.
+const ACP_SESSION = /^[A-Za-z0-9][\w.:-]{0,127}$/;
+const isAcpSlot = id => /^acp[123]$/.test(id);
+const sessionPattern = id => id === 'opencode' ? OPENCODE_SESSION : isAcpSlot(id) ? ACP_SESSION : SESSION_ID;
 function checkSession(session, id = '') {
   if (session === undefined) return;
   if (!session || !['new', 'resume'].includes(session.mode) ||
@@ -641,6 +648,8 @@ function invocation(id, prompt, model, edits, effort, chatAccess, full, question
 }
 
 function childEnv(id, effort) {
+  // An ACP agent you added gets your environment, as when you run it yourself, without Maxwell's own variables.
+  if (isAcpSlot(id)) return require('./acp-agents.cjs').env();
   const env = { ...process.env, NO_COLOR: '1' };
   for (const key of Object.keys(env)) {
     if (/^(ELECTRON_|NODE_OPTIONS$|NYQUEST_|LOCAL_API_KEY$|RELAY_|CODEX_APP_|CODEX_THREAD_ID$|CODEX_SESSION_ID$|CODEX_TOOL_CALL_ID$)/i.test(key) ||
@@ -680,7 +689,7 @@ function opencodeModels(body) {
 // Only return actionable, fixed diagnostics. CLI stderr, rejected prompts, tool
 // results and arbitrary "error" objects may contain confidential material.
 function failure(id, reason) {
-  const { name, command } = CLIS[id];
+  const { name, command } = CLIS[id] || { name: require('./core.cjs').labels[id] || 'The agent', command: require('./core.cjs').labels[id] || 'the agent' };
   if (/\b429\b|rate.?limit|usage.?limit|quota|capacity|overload|resource.exhausted/i.test(reason)) {
     return Object.assign(new Error(name + ' reported a limit or capacity issue. Try switching providers.'), { status: 429 });
   }
@@ -951,6 +960,8 @@ async function runCli(options) {
   if (options.id === 'antigravity' && typeof options.approveCommand === 'function') return require('./acp.cjs').runAcp(options);
   // OpenCode (0.68) always runs over ACP, with the chat's access and, when on, per-command review.
   if (options.id === 'opencode') return require('./acp.cjs').runAcp({ ...options, ...acpAccess(options, 'opencode') });
+  // ACP agents (0.97) run like OpenCode: over ACP, asking before every change or command.
+  if (isAcpSlot(options.id)) return require('./acp.cjs').runAcp({ ...options, ...acpAccess(options, options.id) });
   if (documents) return require('./acp.cjs').runAcp({ ...options, ...acpAccess(options) });
   const images = validRequestImages(options.images);
   if (!images.length) return runCliTurn(options, []);
@@ -975,7 +986,7 @@ function acpAccess({ allowEdits, chatAccess, accessLevel, agentOptions, prompt }
   const native = options.effective(id, agentOptions, { edits, full: edits && accessLevel === 'full' });
   // OpenCode at Full access may run commands inside the project without review, as the other CLIs do there.
   return { prompt: native.plan ? options.PLAN_NOTE + '\n\n' + prompt : prompt,
-    policy: { reads: project, edits: native.edits, web: chatAccess !== 'context', ...(id === 'opencode' && { commands: native.full }) } };
+    policy: { reads: project, edits: native.edits, web: chatAccess !== 'context', ...((id === 'opencode' || isAcpSlot(id)) && { commands: native.full }) } };
 }
 
 async function runCliTurn({ id, prompt, model, effort, cwd, allowEdits, signal, onDelta, onStatus, formatSearch=false, chatAccess, accessLevel, question, session, bridge, agentOptions, review, folders, reasoning, steering }, images, imageFiles = []) {
@@ -1348,6 +1359,7 @@ function grokModels(body, menu = grokEffortMenu()) {
 }
 
 async function listModels({ id, cwd, signal }) {
+  if (isAcpSlot(id)) return fallbackModels(id);
   let models;
   if (id === 'codex') models = codexModels(await codexRead(cwd, signal, 'model/list'));
   else if (id === 'antigravity') {

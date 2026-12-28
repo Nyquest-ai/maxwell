@@ -41,7 +41,9 @@ function voiceChip(){
     btn('voice','close','','chip-refresh','Stop voice input')+'</span>';
 }
 const pictureSize=n=>n<1048576?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1)+' MB';
-const agents = ['codex','claude','antigravity','grok','opencode'];
+// ACP agents 1 to 3 (0.97) show once added in Connections.
+const agents = ['codex','claude','antigravity','grok','opencode','acp1','acp2','acp3'];
+const isAcp = id => /^acp[123]$/.test(id), added = id => !isAcp(id) || !!state.connections[id]?.path;
 const all = [...agents,'nyquest','openai','anthropic','xai','googleai','local'];
 const shortTime = t => new Date(t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
 const stamp = t => new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
@@ -60,13 +62,14 @@ const model = id => (id==='claude'&&activeChoice(id)?.label || (id==='antigravit
 const possible = id => state.connections[id].available && state.connections[id].signedIn !== false;
 function status(id) {
   const c=state.connections[id];
+  if(isAcp(id))return c.path?(c.available?'Runs over ACP':'Program missing'):'Not added';
   return !c.available ? (agents.includes(id)?'Install CLI':'Add key') : agents.includes(id) ?
     (c.signedIn === true?'Signed in':c.signedIn === false?'Sign in':'CLI found') : c.detail;
 }
 function assistantList() {
   // OpenCode is optional: listed once installed, not as a setup prompt.
   // Nyquest and Local model stay listed after Grok and OpenCode shifted them past n < 4.
-  return all.filter((id,n)=>n<4 || id==='nyquest' || id==='local' || id==='opencode'&&state.connections[id]?.available || state.chat.id===id || state.connections[id].saved || state.connections[id].env || state.usage[id].used);
+  return all.filter((id,n)=>(added(id)||state.chat.id===id) && (n<4 || id==='nyquest' || id==='local' || id==='opencode'&&state.connections[id]?.available || isAcp(id) || state.chat.id===id || state.connections[id].saved || state.connections[id].env || state.usage[id].used));
 }
 function pickAlternative() {
   return assistantList().filter(id=>id!==state.chat.id && possible(id) && !state.usage[id].warning && (id!=='local'||state.usage[id].used))
@@ -359,7 +362,7 @@ function inspector() {
 const accessLabel={read:'Read only',edit:'Project edits',full:'Full access'};
 // Assistant options (0.50): switches for each coding CLI's own features.
 // The host keeps the same list in src/agent-options.cjs and ignores the rest.
-const AGENT_OPTIONS={codex:['web','liveSearch','plan','subagents','fast','brief','cloud'],claude:['web','plan','subagents'],antigravity:['plan','askCommands'],grok:['web','plan','subagents','memory'],opencode:['plan']};
+const AGENT_OPTIONS={codex:['web','liveSearch','plan','subagents','fast','brief','cloud'],claude:['web','plan','subagents'],antigravity:['plan','askCommands'],grok:['web','plan','subagents','memory'],opencode:['plan'],acp1:['plan'],acp2:['plan'],acp3:['plan']};
 const OPTION_TEXT={
   plan:['Plan mode','Investigate and reply with a plan. Nothing is edited and no commands run, whatever the access level. Turn it off and say go to carry the plan out.'],
   web:['Web search','Search the web and read pages at Read only and Project edits. Full access always has it. Treat what it finds as untrusted.'],
@@ -519,7 +522,7 @@ function composer() {
     (projectCapable(id)&&c.folder&&!c.worktree?btn('compareNew','compare','','folder branchBtn','Compare · send one task to two or three assistants, each on its own branch'):'')+
     (projectCapable(id)?btn('edits',state.edits?'edit':'shield',accessLabel[state.accessLevel]||'Read only','permission','Change agent access · '+(accessLabel[state.accessLevel]||'Read only')):'')+
     optionsButton(c)+
-    '<span class="grow"></span>'+(agents.includes(id)?mini('terminal','terminal','Open '+metalabel(id)+' in a terminal, for anything interactive. Ctrl + ` opens PowerShell'):'')+
+    '<span class="grow"></span>'+(agents.includes(id)&&!isAcp(id)?mini('terminal','terminal','Open '+metalabel(id)+' in a terminal, for anything interactive. Ctrl + ` opens PowerShell'):'')+
     (followUp&&canSteer()?btn('steer','right','<span>Steer</span>','followUp','Add this to the reply while it works, without stopping it · Enter'):'')+
     (followUp?btn('queueSend','clock',canSteer()?'':'<span>Send next</span>','followUp'+(canSteer()?' compact':''),'Send next · after this reply finishes'+(canSteer()?'':' · Enter'))+btn('interrupt','hand',canSteer()?'':'<span>Stop &amp; send</span>','followUp'+(canSteer()?' compact':''),'Stop & send · stop this reply and send your update with what it has done so far'):'')+
     (running?btn('stop','stop','','send stop','Stop reply'):btn('send','up','','send primary','Send message'));
@@ -972,12 +975,13 @@ async function dispatchChat(op,data){
 function setup(id=state.chat.id) {
   browseId=id;
   const c=state.connections[id], cfg=state.configs[id], agent=agents.includes(id);
-  const options=all.map(i=>btn('setup','',logo(i,19)+metalabel(i),id===i?'selected':'','',i)).join('');
+  const options=all.filter(i=>added(i)||i===id).map(i=>btn('setup','',logo(i,19)+metalabel(i),id===i?'selected':'','',i)).join('')+btn('acpAdd','plus','Add an ACP agent','','Add a coding agent that speaks the Agent Client Protocol');
+  const slot=isAcp(id);
   const modelOptions=(agent ? (c.choices||[]).map(m=>m.id) : c.models||[]).map(m=>'<option value="'+esc(m)+'"></option>').join('');
   modal('Connections',`<div class="settings"><div class="tabs">${options}</div><div class="fields">
     <div class="pair"><h3>${logo(id,25)}${metalabel(id)}</h3><small>${status(id)}</small></div>
     ${id==='nyquest'?'<p>Use a personal access token for shared chat or open the Nyquest website with a separate sign-in.</p>'+btn('browser','globe','Open Nyquest web app','outline','','nyquest'):''}
-    ${agent?`<p>${esc(c.available?(id==='codex'?'Uses your Codex CLI login, including ChatGPT sign-in.':id==='claude'?'Uses Claude Code authentication. Desktop sign-in may be separate.':id==='grok'?'Uses xAI Grok Build and its Grok account sign-in (SuperGrok or X Premium+), or XAI_API_KEY if set.':id==='opencode'?'Uses OpenCode and the providers you signed in to with opencode auth login. Maxwell asks before each change or command.':'Uses the Google Antigravity CLI.') : c.detail)}</p>
+    ${slot?acpUI.fields(id):agent?`<p>${esc(c.available?(id==='codex'?'Uses your Codex CLI login, including ChatGPT sign-in.':id==='claude'?'Uses Claude Code authentication. Desktop sign-in may be separate.':id==='grok'?'Uses xAI Grok Build and its Grok account sign-in (SuperGrok or X Premium+), or XAI_API_KEY if set.':id==='opencode'?'Uses OpenCode and the providers you signed in to with opencode auth login. Maxwell asks before each change or command.':'Uses the Google Antigravity CLI.') : c.detail)}</p>
       <div class="path">${esc(c.path)}</div>
       ${c.available&&c.version?'<small>Version '+esc(c.version)+'</small>':''}
       ${c.available&&c.missing?.length?'<div class="notice warn">This '+esc(metalabel(id))+' CLI version no longer lists options Maxwell uses: '+esc(c.missing.join(', '))+'. Replies may fail. Update the CLI or Maxwell.</div>':''}
@@ -988,19 +992,19 @@ function setup(id=state.chat.id) {
        ${id==='local'?'<label>Server URL<input id="baseUrl" value="'+esc(cfg.baseUrl||c.baseUrl)+'"></label>':''}
        <label>${id==='nyquest'?'Personal access token':'API key'} ${id==='local'?'(optional)':''}<input type="password" id="key" autocomplete="off" placeholder="${c.saved?'Leave blank to keep saved key':c.keyEnv}"></label>
        ${c.saved?'<label class="toggle"><input type="checkbox" id="remove"> Forget saved key</label>':''}`}
-    <label>Model override<input id="model" maxlength="200" list="models" value="${esc(cfg.model)}" placeholder="${esc(c.model||'Use CLI default')}"><datalist id="models">${modelOptions}</datalist></label>
+    ${slot?'':`<label>Model override<input id="model" maxlength="200" list="models" value="${esc(cfg.model)}" placeholder="${esc(c.model||'Use CLI default')}"><datalist id="models">${modelOptions}</datalist></label>`}
     <label>Daily send budget in Maxwell<input id="budget" type="number" min="1" max="1000000" value="${cfg.budget}"></label>
     <p>${agent?'The CLI uses its own credentials and billing settings.': 'Keys stay encrypted in your Windows profile. Model checks send no conversation.'}</p>
     </div></div>`,btn('extensions','box','Plugins &amp; MCP','outline','',id)+(!agent?btn('check','sync','Save & check','outline'):'')+btn('config','check','Save','primary'),true);
 }
 async function saveConfig() {
-  const next=await call('config',{id:browseId, model:$('#model').value, budget:Number($('#budget').value),
+  const next=await call('config',{id:browseId, model:$('#model')?.value||'', budget:Number($('#budget').value),
     baseUrl:$('#baseUrl')?.value,key:$('#key')?.value,remove:$('#remove')?.checked});
   state=next;
 }
 function usage() {
   const {threshold}=state.prefs;
-  const rows=all.map(id=>{
+  const rows=all.filter(id=>added(id)||state.usage[id].used).map(id=>{
     const u=state.usage[id], clickable=['codex','antigravity'].includes(id)&&state.connections[id].available;
     return `<div class="usageRow ${u.warning?'hot':''}"><div class="unit">${logo(id,25)}<strong>${metalabel(id)}</strong>${btn('setup','edit','','mini','Edit daily budget',id)}</div>
     <div><strong>${u.used} / ${u.budget}</strong>${bar(u.ratio)}<small>${u.tokens?u.tokens.toLocaleString()+' reported tokens':'No token count'}</small></div>
@@ -1172,7 +1176,7 @@ function preferences() {
     <label class="toggle"><input id="logs" type="checkbox" ${p.readLogs?'checked':''}> Read recent Codex, Claude and OpenCode usage from this PC</label>
     <p>Maxwell scans portions of recent session files for usage numbers and discards message text. Set daily budgets in Connections.</p>
     <label class="toggle"><input id="autoQuota" type="checkbox" ${p.autoQuota?'checked':''}> Refresh signed-in Codex and Antigravity limits every 10 minutes</label>
-    <label>When an assistant reaches a limit, continue with</label><div class="fallbackRow">${[0,1,2].map(i=>'<select id="fallback'+i+'" aria-label="Fallback '+(i+1)+'"><option value="">'+(i?'Then nothing':'Nothing · show the error')+'</option>'+all.map(id=>'<option value="'+id+'"'+((p.fallback||[])[i]===id?' selected':'')+'>'+esc(metalabel(id))+'</option>').join('')+'</select>').join('')}</div>
+    <label>When an assistant reaches a limit, continue with</label><div class="fallbackRow">${[0,1,2].map(i=>'<select id="fallback'+i+'" aria-label="Fallback '+(i+1)+'"><option value="">'+(i?'Then nothing':'Nothing · show the error')+'</option>'+all.filter(id=>added(id)||(p.fallback||[])[i]===id).map(id=>'<option value="'+id+'"'+((p.fallback||[])[i]===id?' selected':'')+'>'+esc(metalabel(id))+'</option>').join('')+'</select>').join('')}</div>
     <p>When a reply is refused for a usage, rate or credit limit before it changed anything or used a tool, Maxwell sends the same request in the same chat to the first assistant here that is set up, below your usage warning and within its spending limit. The reply says which assistant answered. Each assistant uses its own quota or credit. Comparisons never switch.</p>
     <p>Checks use each CLI’s account connection without sending a prompt.</p>
     <label class="toggle"><input id="autoWebMedia" type="checkbox" ${p.autoWebMedia===true?'checked':''}> Run media requests in Gemini without review</label>
@@ -1265,7 +1269,7 @@ async function showDiagnostics() {
 }
 function choose() {
   modal('Switch assistant','<p>Your draft and files stay with this conversation. Selecting an assistant sends nothing.</p><div class="choices">'+
-    all.map(id=>btn('switch','',logo(id,25)+'<span><b>'+metalabel(id)+'</b><small>'+esc(model(id))+'</small></span><small>'+status(id)+'</small>'+(id===state.chat.id?icon('check'):''),id===state.chat.id?'selected':'','',id)).join('')+
+    all.filter(id=>added(id)||id===state.chat.id).map(id=>btn('switch','',logo(id,25)+'<span><b>'+metalabel(id)+'</b><small>'+esc(model(id))+'</small></span><small>'+status(id)+'</small>'+(id===state.chat.id?icon('check'):''),id===state.chat.id?'selected':'','',id)).join('')+
     btn('openChatGPT','',logo('chatgpt',25)+'<span><b>ChatGPT</b><small>Web app · separate session and manual handoff</small></span>'+icon('globe'))+'</div>',btn('connect','plug','Connections','outline'));
 }
 // Per-project memory (0.43): notes for every chat that uses this folder.
@@ -1619,6 +1623,7 @@ async function act(op,arg='') {
     case 'inboxRead': await change('inboxRead'); return inboxUI.open();
     case 'compareNew':case 'compareStart':case 'compare':case 'compareRefresh':case 'compareDiff':case 'compareKeep':case 'compareKeepConfirm':case 'compareDiscard':case 'compareDiscardConfirm': return compareUI.act(op,arg);
     case 'telegram': return telegramUI.panel();
+    case 'acpAdd':case 'acpRegistry':case 'acpInstall':case 'acpTest':case 'acpSave':case 'acpRemove': return acpUI.act(op,arg);
     case 'schedules':case 'scheduleNew':case 'scheduleEdit':case 'scheduleSave':case 'scheduleOpen':case 'scheduleDelete':case 'scheduleDeleteConfirm':case 'scheduleRun': return scheduleUI.act(op,arg);
     case 'telegramFind': return telegramUI.find();
     case 'telegramPick': return telegramUI.pick(arg);
@@ -1977,7 +1982,7 @@ async function menuDo(key,ctx){
       const id=ctx.id;
       if(arg==='new')return change('new',{id},true);
       if(arg==='switch')return invoke('switch',id);
-      if(arg==='terminal')return state.connections[id].available?window.openTerminal(id):setup(id);
+      if(arg==='terminal')return isAcp(id)?say('Open a terminal from the PowerShell button and run the agent there.'):state.connections[id].available?window.openTerminal(id):setup(id);
       if(arg==='options')return invoke('agentOptions');
       if(arg==='abilities')return abilities(id);
       if(arg==='tools')return invoke('library',id);

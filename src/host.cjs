@@ -33,6 +33,7 @@ const compare = require('./compare.cjs');
 const inbox = require('./inbox.cjs');
 const fallback = require('./fallback.cjs');
 const { RemoteTasks } = require('./remote-tasks.cjs');
+const acpAgents = require('./acp-agents.cjs');
 const { Diagnostics, classifyFailure } = require('./diagnostics.cjs');
 const { ProfileStore } = require('./storage.cjs');
 const images = require('./images.cjs');
@@ -83,6 +84,8 @@ class Host {
     this.colabExe=colabExe;
     this.projectRoot=projectRoot||path.join(dir,'Maxwell');
     Object.assign(this, { dir, vault, cli, api, readMeters, dialog, push, mediaDir, mediaGenerate });
+    // ACP agents (0.97): every run of a slot, from a chat, swarm, schedule or summary, carries its saved program.
+    if (typeof cli?.runCli === 'function') this.cli = Object.assign(Object.create(cli), { runCli: o => cli.runCli(acpAgents.isSlot(o?.id) && !o.agent ? { ...o, agent: acpAgents.find(this.db.prefs, o.id) } : o) });
     this.profile = path.join(dir, 'relay-v1.bin');
     this.store = new ProfileStore({ dir, profile: this.profile, vault });
     this.blank = path.join(dir, 'work');
@@ -130,6 +133,7 @@ class Host {
     // Tasks from Telegram run in one chat, when turned on in Telegram settings.
     if (this.db.telegramChat !== undefined && !this.db.threads.some(t => t.uuid === this.db.telegramChat)) delete this.db.telegramChat;
     this.tasks = new RemoteTasks(this);
+    acpAgents.applyLabels(labels, this.db.prefs);
     this.remote.onMessage = text => this.tasks.message(text);
     // The Board's Stop, Reply and Diff buttons, and the daily digest (0.96).
     this.remote.onAction = (kind, uuid) => this.tasks.action(kind, uuid);
@@ -294,7 +298,8 @@ class Host {
     this.meters = meters;
   }
   async scan() {
-    this.clis = await this.cli.discover();
+    // ACP agents (0.97) come from Connections, not from a search for installed CLIs.
+    this.clis = { ...await this.cli.discover(), ...acpAgents.statuses(this.db.prefs) };
     for (const [id, c] of Object.entries(this.clis || {})) {
       if (c?.available && c.checked) this.diagnostics.record({ provider: id, kind: 'scan',
         outcome: c.missing?.length ? 'error' : 'ok', code: c.missing?.length ? 'CLI_FLAGS_MISSING' : '' });
@@ -459,7 +464,7 @@ class Host {
     report.projectTools=!agents.includes(chat.id)&&chat.folder&&!contextOnly&&!tool&&this.db.prefs.apiProjectTools!==false?report.accessLevel:'';
     // OpenCode (0.68) asks Maxwell before every command over ACP, so at Project edits it always gets the review card.
     report.commandReview=!contextOnly && !!chat.folder && report.accessLevel==='edit' &&
-      ((reviewAgents.includes(chat.id)||report.projectTools==='edit') && this.db.prefs.reviewCommands===true || chat.id==='opencode') ||
+      ((reviewAgents.includes(chat.id)||report.projectTools==='edit') && this.db.prefs.reviewCommands===true || chat.id==='opencode' || /^acp[123]$/.test(chat.id)) ||
       // Antigravity at Full access with "Ask before each command" (0.85): approval cards instead of its sandbox.
       (!contextOnly && !!chat.folder && report.accessLevel==='full' && chat.id==='antigravity' && report.agentOptions?.askCommands===true);
     report.mcp=contextOnly ? { names:[] } : this.extensions.summary();
@@ -637,7 +642,9 @@ class Host {
         : undefined;
       const request={ ...options, prompt, ...(messages && { messages }), ...(pictures.length && { images: images.forRequest(pictures) }), ...(tool && {tool, question:text.trim()}), cwd, allowEdits,accessLevel,formatSearch,
         ...(id==='antigravity'&&accessLevel==='full'&&{question:text.trim()}),
-        ...((id==='antigravity'||id==='opencode') && {chatAccess:contextOnly?'context':chat.folder?'project':'empty'}),
+        // ACP agents (0.97): their program and arguments, and the same access as OpenCode.
+        ...(/^acp[123]$/.test(id) && {agent:acpAgents.find(this.db.prefs,id)}),
+        ...((id==='antigravity'||id==='opencode'||/^acp[123]$/.test(id)) && {chatAccess:contextOnly?'context':chat.folder?'project':'empty'}),
         ...(agent && p.agentOptions && {agentOptions:p.agentOptions}),
         ...(agent && p.folders?.length && {folders:p.folders}),
         ...(p.review && {review:true}),
@@ -647,13 +654,13 @@ class Host {
         ...((!agent||id==='antigravity'||id==='opencode') && p.documents?.length && {documents:this.readDocuments(chat,tool,contextOnly,p.documents)}),
         ...(agent && p.native && {session:p.native.resume?{mode:'resume',id:p.native.resume,...(p.native.fork&&{fork:true})}:{mode:'new',...(id==='claude'&&{id:randomUUID()})}}),
         // Steering (0.94): Claude Code and OpenCode set steering.send while their reply can take a message.
-        ...((id==='claude'||id==='opencode')&&!review&&!p.agentOptions?.cloud&&{steering:job.steering}),
+        ...((id==='claude'||id==='opencode'||/^acp[123]$/.test(id))&&!review&&!p.agentOptions?.cloud&&{steering:job.steering}),
         signal: controller.signal, onDelta: text => progress('delta',text), onStatus: s => progress('status',s) };
       let toolbox;
       try {
         if(!contextOnly&&!review)toolbox=this.extensions.toolbox(controller.signal,history,request.onStatus,bridgeable?bridgeHost.MAX_CALLS:undefined);
         // Antigravity asks before its own commands over ACP (0.54); the others use Maxwell's command tool.
-        if(p.commandReview&&(id==='antigravity'||id==='opencode'))request.approveCommand=createCommandApprover({
+        if(p.commandReview&&(id==='antigravity'||id==='opencode'||/^acp[123]$/.test(id)))request.approveCommand=createCommandApprover({
           host:this,cwd,signal:controller.signal,history,onStatus:request.onStatus,chat,request:token.request});
         else if(p.commandReview){
           const cmdToolbox=createCommandToolbox({
@@ -1093,6 +1100,33 @@ class Host {
       check(!this.lock, 'Finish the current action first.');
       await this.scheduler.run(data.task, Date.now(), true);
       return this.view();
+    }
+    // ACP agents (0.97): the registry, a download or launch for one entry, the handshake test, save and remove.
+    if (op === 'acpRegistry') return this.runForeground(async () => { this.acpRegistry = await acpAgents.registry(); return { agents: this.acpRegistry, slots: acpAgents.list(this.db.prefs).length }; });
+    if (op === 'acpInstall') {
+      const item = this.acpRegistry?.find(a => a.id === data?.agentId);
+      check(item, 'Load the ACP Registry again.');
+      check(['binary', 'npx', 'uvx'].includes(data?.kind) && item[data.kind], 'Choose how to run this agent.');
+      check(!this.lock, 'Finish the current action first.');
+      return this.runForeground(() => acpAgents.install(item, data.kind, { dir: this.dir }));
+    }
+    if (op === 'acpProbe') return check(!this.lock, 'Finish the current action first.'), this.runForeground(() => acpAgents.probe({ name: data?.name, command: data?.command, args: data?.args }));
+    if (op === 'acpSave' || op === 'acpRemove') {
+      while (this.transaction) await this.transaction.promise;
+      const slot = data?.slot;
+      check(!this.lock, 'Finish the current action first.');
+      check(!slot || ![...this.jobs.values()].some(j => j.id === slot), 'Wait for this agent’s reply to finish.');
+      const before = slot && acpAgents.find(this.db.prefs, slot);
+      const saved = op === 'acpSave' ? acpAgents.save(this.db.prefs, { slot, name: data?.name, command: data?.command, args: data?.args, source: data?.source }) : (acpAgents.remove(this.db.prefs, slot), null);
+      // A different program in a slot cannot pick up the last one's sessions.
+      const after = (saved?.slot || slot) && acpAgents.find(this.db.prefs, saved?.slot || slot);
+      if (before && (!after || after.command !== before.command || after.args.join('\0') !== before.args.join('\0')))
+        for (const t of this.db.threads) if (t.native?.provider === before.slot) delete t.native;
+      acpAgents.applyLabels(labels, this.db.prefs);
+      Object.assign(this.clis, acpAgents.statuses(this.db.prefs));
+      for (const s of acpAgents.SLOTS) { delete this.catalogs[s]; this.sessions[s] = null; }
+      this.save();
+      return { saved, view: this.view() };
     }
     if (op === 'telegramTest' || op === 'telegramFind') {
       const token = typeof data.token === 'string' && data.token.trim() ? data.token.trim() : this.db.secrets.telegram || '';
