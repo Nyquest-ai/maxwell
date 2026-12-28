@@ -412,7 +412,7 @@ class Host {
       ...(refreshable && {files:rawChat.files.map(({sourcePath,...f})=>({...f,refreshable:!!sourcePath}))})} : rawChat;
     // The Create downloads folder's name (0.74): Maxwell, or an existing Gambit folder kept from before.
     const mediaFolder = this.mediaDir ? path.basename(this.mediaDir) : 'Maxwell';
-    return { ...workspace.view(this),version,prefs, prompts:this.db.prompts||[], bookmarks:require('./marks.cjs').bookmarks(this.db.threads), configs, mediaFolder, maxwellRoot: workspace.root(this), shared: this.sharedView(), list, connections, chat, previews:this.previewList?.(rawChat.uuid)||[], memory:workspace.memory(this.db,rawChat).text.length, ...access, edits: access.accessLevel!=='read',
+    return { ...workspace.view(this),version,prefs, prompts:this.db.prompts||[], bookmarks:require('./marks.cjs').bookmarks(this.db.threads), configs, mediaFolder, maxwellRoot: workspace.root(this), shared: this.sharedView(), list, connections, chat, previews:this.previewList?.(rawChat.uuid)||[], memory:workspace.memory(this.db,rawChat).text.length, knowledge:!!require('./knowledge.cjs').folderFor(this.db,rawChat), ...access, edits: access.accessLevel!=='read',
       stream:job?.stream||'',status:job?.status||'',steerable:this.steerable(active),review:this.extensions.reviewFor?.(active)||null,exclusive:!!this.exclusive,
       colab:colabUsage.status(this), update:this.update?.found?.newer?{version:this.update.found.version}:null, updateFailed:this.updateFailed||null,
       updated:this.updated?{...this.updated,items:whatsNew.version===this.updated.version?whatsNew.items:[]}:null,
@@ -685,6 +685,12 @@ class Host {
           const mem=require('./memory-tools.cjs').createMemoryToolbox({host:this,chat,history,onStatus:request.onStatus,signal:controller.signal,
             approve:r=>this.extensions.approveMemory(r,controller.signal,{uuid,id,request:token.request})});
           toolbox=toolbox?{...mergeToolboxes(toolbox,mem),maxCalls:Math.max(toolbox.maxCalls||0,mem.maxCalls),maxRounds:Math.max(toolbox.maxRounds||0,mem.maxRounds)}:mem;
+        }
+        // Knowledge folders (0.97): search the project's reference files on this PC. Same assistants as memory.
+        const knowledgeDir=!contextOnly&&!review&&!tool&&(bridgeable||['openai','anthropic','xai'].includes(id))&&require('./knowledge.cjs').folderFor(this.db,chat);
+        if(knowledgeDir){
+          const know=require('./knowledge.cjs').createKnowledgeToolbox({dir:knowledgeDir,history,onStatus:request.onStatus,signal:controller.signal});
+          toolbox=toolbox?{...mergeToolboxes(toolbox,know),maxCalls:Math.max(toolbox.maxCalls||0,know.maxCalls),maxRounds:Math.max(toolbox.maxRounds||0,know.maxRounds)}:know;
         }
         if(toolbox&&!agent)toolbox=projectTools.textResults(toolbox);
       }
@@ -1180,7 +1186,7 @@ class Host {
     // keep working. Settings also work during a swarm, plan or media job.
     const waits=['switch','selection','delete','folder','attachChat','chatFolderAdd','chatFolderRemove','edits','agentOptions','compactChat','compactClear','checkpointRevert','checkpointCommit','readerSnapshot','checkChat',
       'projectUse','projectRoot','projectDetach','projectCreate','manual'];
-    const appWide=['prefs','theme','telegramSettings','spendSettings','scheduleSave','scheduleDelete','inbox','inboxRead','sharedApprove','linkTarget','draft','queue','queueClear','interrupt','steer','board','boardDecide','projectMemory','projectMemorySave','instructionFiles','instructionSave','swarmPrefs','promptSave','promptDelete','archive','keepChat','bookmark','tags','tabs'];
+    const appWide=['prefs','theme','telegramSettings','spendSettings','scheduleSave','scheduleDelete','inbox','inboxRead','sharedApprove','linkTarget','draft','queue','queueClear','interrupt','steer','board','boardDecide','projectMemory','projectMemorySave','knowledge','instructionFiles','instructionSave','swarmPrefs','promptSave','promptDelete','archive','keepChat','bookmark','tags','tabs'];
     check(!this.lock && (!this.exclusive||appWide.includes(op)), 'Finish or stop the current request first. Settings and themes still work.');
     check(!(waits.includes(op)&&this.jobs.has(chat.uuid)), 'Finish or stop this reply first. Everything else works while it runs.');
     check(!(waits.includes(op)&&this.swarming?.chat===chat.uuid), 'This chat is running a swarm. Open another chat to keep working, or stop the swarm.');
@@ -1191,6 +1197,8 @@ class Host {
     if (op === 'boardDecide') { this.extensions.decideFor({ uuid: data?.uuid, ticket: data?.ticket, allow: data?.allow === true }); return require('./board.cjs').items(this); }
     // Per-project memory: read or replace the notes for the open chat's folder.
     if (op === 'projectMemory') { const m = workspace.memory(this.db, chat); check(m.key, 'Choose a project folder first.'); return { text: m.text, name: m.name, updated: m.updated, limit: workspace.MEMORY_LIMIT }; }
+    // Knowledge folder (0.97): the project's reference folder and how many files it holds.
+    if (op === 'knowledge') { check(chat.folder, 'Choose a project folder first.'); return require('./knowledge.cjs').summary(this.db, chat); }
     // Instruction files (0.95): AGENTS.md, CLAUDE.md and GEMINI.md in the work folder, and MAXWELL.md, side by side.
     if (op === 'instructionFiles') { check(data?.uuid === undefined || data.uuid === chat.uuid, 'Chat changed.'); return require('./instruction-files.cjs').list(this, chat); }
     if (op === 'instructionSave') { check(data?.uuid === chat.uuid, 'Chat changed.'); return require('./instruction-files.cjs').save(this, chat, data); }
@@ -1424,6 +1432,14 @@ class Host {
         if (item == null) return this.view();
         check(!item || path.isAbsolute(item) && !item.startsWith('\\\\'), 'Select a local project folder.');
         staged = { item };
+      } else if (op === 'knowledgeSet') {
+        // Knowledge folders (0.97): picked in a Windows folder dialog, under the extra-folder rules.
+        check(chat.folder && data?.uuid === chat.uuid, 'Choose a project folder for this chat first.');
+        const item = data.clear ? '' : await this.dialog.directory();
+        if (item == null) return this.view();
+        const why = item && extraFolders.refusal(item);
+        check(!why, why);
+        staged = { item };
       } else if (op === 'chatFolderAdd') {
         // Extra folders (0.85): the user picks each one in a Windows folder dialog.
         check(agents.includes(chat.id) && data?.uuid === chat.uuid && chat.folder, 'Choose a project folder for this coding chat first.');
@@ -1611,11 +1627,11 @@ class Host {
             fresh.notes=chat.notes;
             fresh.selections=structuredClone(chat.selections||{});
             fresh.draft=retry?chat.turns[n].question.slice(0,32000):'';
-            // A branch from the latest reply continues a fork of the CLI's own session (0.51; Antigravity and OpenCode 0.88),
+            // A branch from the latest reply continues a fork of the CLI's own session (0.51; Antigravity and OpenCode 0.88; ACP agents 0.97),
             // so the assistant keeps its context without the handoff being sent again. Only in a
             // project folder: a chat without one has its own scratch folder, where the session is not.
             const own=chat.native;
-            if(!retry&&chat.folder&&n===chat.turns.length-1&&own&&['codex','claude','grok','antigravity','opencode'].includes(own.provider)&&own.provider===chat.id&&
+            if(!retry&&chat.folder&&n===chat.turns.length-1&&own&&['codex','claude','grok','antigravity','opencode','acp1','acp2','acp3'].includes(own.provider)&&own.provider===chat.id&&
                own.turns===chat.turns.length&&own.at===chat.turns.at(-1).at&&!chat.agentOptions?.cloud)fresh.native={...own,fork:true};
             db.threads.unshift(fresh);
             db.active=fresh.uuid;
@@ -1661,6 +1677,9 @@ class Host {
             if(fresh)workspace.inheritAccess(db,chat);
             break;
           }
+          case 'knowledgeSet':
+            require('./knowledge.cjs').setFolder(db,chat,staged.item);
+            break;
           case 'chatFolderAdd':
             extraFolders.save(chat,[...(chat.folders||[]),staged.item]);
             break;

@@ -353,6 +353,7 @@ function inspector() {
     ${btn('folder','folder','<span class="ell">'+(state.project?esc(state.project.name):c.folder?esc(leaf(c.folder)):'Choose project')+'</span>', '', c.folder||'Select working folder for coding assistants')}
     ${btn('notes','pin',c.notes?'Pinned notes':'Add notes',c.notes?'accent':'')}
     ${c.folder?btn('memory','book',state.memory?'Project memory':'Add project memory',state.memory?'accent':'','Notes every assistant gets in chats that use '+leaf(c.folder)):''}
+    ${c.folder?btn('knowledge','search',state.knowledge?'Knowledge folder':'Add a Knowledge folder',state.knowledge?'accent':'','Reference files Codex, Claude Code and the API assistants can search and cite'):''}
     ${c.folder?btn('instructions','note','Instruction files','','AGENTS.md, CLAUDE.md, GEMINI.md and MAXWELL.md side by side'):''}
     ${btn('attach','attach','Attach files <span class="count">'+c.files.length+'</span>')}
     ${c.formatProof&&c.turns.length===1&&c.id==='codex'&&!c.formatBuild?btn('readerBuild','edit','Build reader in a copy','outline'):''}
@@ -995,7 +996,7 @@ function setup(id=state.chat.id) {
     ${slot?'':`<label>Model override<input id="model" maxlength="200" list="models" value="${esc(cfg.model)}" placeholder="${esc(c.model||'Use CLI default')}"><datalist id="models">${modelOptions}</datalist></label>`}
     <label>Daily send budget in Maxwell<input id="budget" type="number" min="1" max="1000000" value="${cfg.budget}"></label>
     <p>${agent?'The CLI uses its own credentials and billing settings.': 'Keys stay encrypted in your Windows profile. Model checks send no conversation.'}</p>
-    </div></div>`,btn('extensions','box','Plugins &amp; MCP','outline','',id)+(!agent?btn('check','sync','Save & check','outline'):'')+btn('config','check','Save','primary'),true);
+    </div></div>`,(slot?'':btn('extensions','box','Plugins &amp; MCP','outline','',id))+(!agent?btn('check','sync','Save & check','outline'):'')+btn('config','check','Save','primary'),true);
 }
 async function saveConfig() {
   const next=await call('config',{id:browseId, model:$('#model')?.value||'', budget:Number($('#budget').value),
@@ -1282,6 +1283,13 @@ async function projectMemory(extra=''){
     (m.updated?'<p class="hint">Last saved '+esc(new Date(m.updated).toLocaleString())+'</p>':''),btn('saveMemory','check','Save project memory','primary'));
   const box=$('#memoryText');if(box&&extra){box.focus();box.setSelectionRange(box.value.length,box.value.length);box.scrollTop=box.scrollHeight;}
 }
+// Knowledge folders (0.97): reference files for this project, searched on this PC.
+async function knowledgeDialog(){
+  const k=await call('knowledge'),name=leaf(state.chat.folder);
+  modal('Knowledge folder · '+esc(name),'<p>Pick a folder of reference files for <b>'+esc(name)+'</b>: specs, notes, manuals or exported docs. Maxwell searches it on this PC, and Codex, Claude Code and the OpenAI, Claude and Grok API assistants can search it, read from it and cite it. Only the passages they ask for are sent. Text, Markdown, code, PDF, Word, Excel and PowerPoint files are searched; hidden folders and files such as .env and keys are skipped.</p>'+
+    (k.dir?'<div class="fileRow"><span class="path">'+esc(k.dir)+'</span></div><p class="hint">'+(k.problem?esc(k.problem):k.files.toLocaleString()+' file'+(k.files===1?'':'s')+' to search'+(k.more?', and more than Maxwell searches (2,000 at most)':''))+'</p>':'<p class="hint">No Knowledge folder yet.</p>'),
+    (k.dir?btn('knowledgeClear','close','Remove','outline'):'')+btn('knowledgeChoose','folder',k.dir?'Choose another folder…':'Choose folder…','primary'));
+}
 // The text selected inside one reply, if any.
 function replySelection(n){
   const sel=getSelection(),article=document.getElementById('turn-'+n);
@@ -1468,7 +1476,7 @@ async function act(op,arg='') {
   const appWide=['palette','paletteGo','prefs','savePrefs','themes','saveTheme','sampleTheme','updates','updateCheck','updateSave','updateDownload','updateFolder','updateInstall','updateNow','updatePill','whatsNew',
     'dismissUpdated','telegram','telegramFind','telegramPick','telegramTest','telegramSave','inbox','inboxRead','board','boardOpen','boardAllow','boardDecline','boardStop','boardBranch','boardSteer','boardSteerSend','instructions','instructionTab','instructionCopy','instructionDraft','instructionSave','usage','spending','spendSave',
     'diagnostics','copyDiagnostics','clearDiagnostics','oldProfileRemove','oldProfileRemoveNow','liveChecks','liveCheck','liveChecksCopy','liveCheckRun','liveChecksAll','gather','gatherScan','gatherGo','gatherImports','gatherShortcuts','gatherShortcutsNow','gatherRestore','gatherCleanAll','gatherCleanNone','gatherClean','gatherCleanBack','gatherCleanupNow','panelTab','panelSort','panelFold','panelPick','panelPickOne','panelPickGroup','panelPickAll','panelPickNone','panelDelete','panelDeleteNow','panelArchive','showChats','maxwellFolder','maxwellShared','sharedReview','sharedUse','sharedOff','guide','schedules','scheduleNew','scheduleEdit','scheduleSave','scheduleOpen','scheduleDelete',
-    'scheduleDeleteConfirm','copyReply','search','match','chatList','menu','export','connect','previewOpen','previewReload','previewShot','voice','voiceModelRemove','ocrLanguagesRemove','memory','rememberReply','saveMemory','prompts','promptNew','promptEdit','promptSave','promptDelete','promptFrom','promptUse','archiveChat','unarchiveChat','find','zoomIn','zoomOut','zoomReset','keepChat','shortcuts','abShow','abGo','abBack','abReload','abPause','abAllow','abClose','abTake','abComment','abCommentCancel','abCommentSend','bookmarkTurn','tags','tagAdd','tagsSave','exportHtml','exportPdf'];
+    'scheduleDeleteConfirm','copyReply','search','match','chatList','menu','export','connect','previewOpen','previewReload','previewShot','voice','voiceModelRemove','ocrLanguagesRemove','memory','rememberReply','saveMemory','knowledge','prompts','promptNew','promptEdit','promptSave','promptDelete','promptFrom','promptUse','archiveChat','unarchiveChat','find','zoomIn','zoomOut','zoomReset','keepChat','shortcuts','abShow','abGo','abBack','abReload','abPause','abAllow','abClose','abTake','abComment','abCommentCancel','abCommentSend','bookmarkTurn','tags','tagAdd','tagsSave','exportHtml','exportPdf'];
   if(sending||preparing)throw Error('Wait a moment while the message is sent.');
   if(swarmHere()&&[...waits,'send','confirm','queueSend','interrupt','steer','retry'].includes(op))throw Error('This chat is running a swarm. Open another chat to keep working, or stop the swarm.');
   if(state.running&&parallel&&waits.includes(op))throw Error('Finish or stop this reply first. Use Stop & send to change direction.');
@@ -1790,6 +1798,12 @@ async function act(op,arg='') {
     case 'notes':return notes();
     case 'pinReply':return notes(c.turns[Number(arg)].answer);
     case 'memory':return projectMemory();
+    case 'knowledge':return knowledgeDialog();
+    case 'knowledgeChoose':case 'knowledgeClear':{
+      const next=await call('knowledgeSet',{uuid:c.uuid,...(op==='knowledgeClear'&&{clear:true})});
+      draw(next);await knowledgeDialog();
+      return say(next.knowledge?'Knowledge folder set for '+leaf(c.folder):'No Knowledge folder for '+leaf(c.folder));
+    }
     case 'rememberReply':return projectMemory(replySelection(Number(arg))||c.turns[Number(arg)].answer.slice(0,1500));
     case 'saveMemory':{
       const next=await call('projectMemorySave',{uuid:c.uuid,text:$('#memoryText').value});
@@ -2210,6 +2224,15 @@ window.relay.onEvent((key,value)=>{
   if(key==='agentBrowser'){agentBrowserUI.update(value);return;}
   if(key==='schedules'){scheduleUI.update(value);return;}
   if(key==='gatherProgress'){gatherUI.onProgress(value);return;}
+  // MCP Apps (0.97): a tool result with its own page, and text a page put in the message box.
+  if(key==='appPage'){if(state&&value?.uuid===state.chat.uuid)say(String(value.tool)+' from '+String(value.server)+' has a page. Open it from Plugins & MCP.');return;}
+  if(key==='appMessage'){
+    if(!state||value?.uuid!==state.chat.uuid||typeof value.text!=='string')return say('A tool page sent text for another chat. Open that chat and the page again.');
+    const next=[box.value,value.text].filter(Boolean).join('\n\n');
+    if(next.length>32000)return say('The text from the page is too long for the message box.');
+    box.value=next;resize();saveDraft();box.focus();
+    return say('Text from '+String(value.server)+'’s page is in your message. Nothing is sent until you press Send.');
+  }
   if(key==='updateProgress'){
     const el=document.getElementById('updProgress'),text='Downloading the update… '+(value.total?Math.floor(100*value.done/value.total)+'% · ':'')+(value.done/1048576).toFixed(1)+' MB';
     if(el)el.textContent=text;else if(updateBusy)say(text);

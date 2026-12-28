@@ -126,6 +126,8 @@ class Extensions {
     this.pendingByChat=new Map();
     this.leases=new WeakMap();
     this.queues=new WeakMap();
+    // MCP Apps (0.97): recent results of tools with a page, in memory only.
+    this.appRuns=new Map();
   }
   get saved(){return this.host.db.mcpServers || [];}
   get choices(){return this.host.db.mcpChoices || [];}
@@ -468,8 +470,8 @@ class Extensions {
     this.restoreChoices(s);
     s.dirty=false;
   }
-  async callTool(s,name,args,signal,uuid){
-    if(!s.colab)return s.client.callTool(name,args,{signal});
+  async callTool(s,name,args,signal,uuid,raw=false){
+    if(!s.colab)return s.client.callTool(name,args,{signal,...(raw&&{raw:true})});
     // Background requests can finish while another tab is active. Recheck
     // the originating chat, never the foreground tab, after every approval.
     const verify=()=>check(this.sessions.get(s.key)===s&&
@@ -545,8 +547,13 @@ class Extensions {
         history.push(audit);
         try{
           if(opener(entry))opened=true;
-          const result=await this.callTool(entry.session,entry.tool.name,args,signal,owner.uuid);
+          const page=!entry.session.colab&&entry.tool.ui?.resourceUri;
+          const result=await this.callTool(entry.session,entry.tool.name,args,signal,owner.uuid,!!page);
           audit.status=result.isError?'error':'done';
+          if(page&&result.raw){
+            const run=this.keepApp(entry.session,entry.tool,args,result.raw,owner.uuid);
+            this.host.push?.('appPage',{uuid:owner.uuid,run,server:entry.server,tool:entry.tool.name});
+          }
           if(opener(entry))return result.text;
           check(!result.isError && !result.truncated && typeof result.text==='string' &&
             Buffer.byteLength(result.text)<=128*1024, 'The MCP tool failed or returned too much data. Inspect it in Plugins & MCP.');
@@ -586,6 +593,8 @@ class Extensions {
       return this.adapter.manage({id,cwd,...request,signal:this.controller.signal});
     }
     if(action==='list')return this.list(id);
+    if(action==='appRuns')return this.appList(uuid);
+    if(action==='openApp')return this.openApp(data.run,uuid);
     if(action==='browse')return this.host.dialog.executable();
     // Starter servers only fill in the Add server form; saving and connecting are reviewed as usual.
     if(action==='presets')return presets.catalog();
@@ -675,7 +684,7 @@ class Extensions {
         const items=await client.list({signal});
         signal.throwIfAborted();
         if(colab)verify();
-        const session={client,info,items,instance:randomUUID(),grants:new Map(),colab,
+        const session={client,info,items,instance:randomUUID(),grants:new Map(),colab,name,
           ...(colab&&{projectKey,notebookId,project:hash(projectKey),
             // Shown as the bridge owner in /colab usage and the sidebar card (0.49).
             owner:{uuid,id:this.chat.id,folder:this.chat.folder||'',connectedAt:Date.now()}}),
@@ -740,14 +749,45 @@ class Extensions {
     if(group==='tools'){
       await this.review('Run '+item.name+' on '+name+'?',safeText(args)+'\n\nThis can change files or external data. Results stay here until you add them to a message.','Run tool');
       verify();
-      const result=await this.callTool(s,item.name,args,signal,uuid);
+      const page=!s.colab&&item.ui?.resourceUri;
+      const {raw,...result}=await this.callTool(s,item.name,args,signal,uuid,!!page);
       verify();
-      return result;
+      return page&&raw?{...result,app:{run:this.keepApp(s,item,args,raw,uuid),uri:page}}:result;
     }
     const result=group==='prompts'?await s.client.getPrompt(item.name,args,{signal}):
       await s.client.readResource(group==='resources'?item.uri:expand(item.uriTemplate,args),{signal});
     verify();
     return result;
+  }
+  // MCP Apps (0.97). Up to 20 recent results with a page, kept in memory for this run of Maxwell.
+  keepApp(s,tool,args,raw,uuid){
+    const run=randomUUID();
+    this.appRuns.set(run,{session:s,instance:s.instance,tool:{name:tool.name,description:tool.description||'',inputSchema:tool.inputSchema},uri:tool.ui.resourceUri,args,raw,uuid,at:Date.now()});
+    while(this.appRuns.size>20)this.appRuns.delete(this.appRuns.keys().next().value);
+    return run;
+  }
+  appList(uuid){
+    return [...this.appRuns.entries()].filter(([,r])=>r.uuid===uuid).reverse()
+      .map(([run,r])=>({run,server:r.session.name||'MCP server',tool:r.tool.name,at:r.at,live:this.sessions.get(r.session.key)===r.session&&r.session.client.connected}));
+  }
+  async openApp(id,uuid){
+    const r=typeof id==='string'&&this.appRuns.get(id);
+    check(r&&r.uuid===uuid,'This result is no longer here. Run the tool again.');
+    const s=r.session;
+    check(this.sessions.get(s.key)===s&&s.client.connected,'Connect '+(s.name||'the server')+' again, then run the tool again.');
+    check(s.client.uiFor?.(r.tool.name)?.resourceUri===r.uri,'Refresh this server, then run the tool again.');
+    const page=await s.client.readUi(r.uri,{signal:this.controller?.signal});
+    const domains=[...new Set([...page.csp.resourceDomains,...page.csp.connectDomains,...page.csp.frameDomains])];
+    await this.review('Open the page for '+r.tool.name+' from '+(s.name||'this server')+'?',
+      'The page runs in a separate window with no access to Maxwell, your files or other sites'+(domains.length?' except: '+domains.join(', ')+'.':', and cannot reach the internet.')+
+      '\n\nIt can ask to run this server’s tools, open links or add text to your message. Maxwell asks you first.','Open page');
+    check(typeof this.host.openApp==='function','MCP App pages open only in the Maxwell window.');
+    const live=()=>check(this.sessions.get(s.key)===s&&s.client.connected,'The server disconnected. Connect it again in Plugins & MCP.');
+    this.host.openApp({server:s.name||'MCP server',page,tool:r.tool,input:r.args,result:r.raw,
+      callTool:async(name,args)=>{live();const out=await s.client.callTool(name,argsFor(args),{app:true,raw:true});return out.raw||{content:[{type:'text',text:out.text}],isError:out.isError};},
+      readResource:async uri=>{live();const out=await s.client.readResource(uri);return {contents:[{uri,mimeType:'text/plain',text:out.text}]};},
+      onMessage:text=>this.host.push?.('appMessage',{uuid,server:s.name||'MCP server',text})});
+    return {opened:true};
   }
   async command(data){
     const exclusive='exclusive' in this.host ? this.host.exclusive : this.host.active;

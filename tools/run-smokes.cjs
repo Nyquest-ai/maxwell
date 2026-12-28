@@ -30,6 +30,8 @@ const SMOKES = ['smoke', 'parallel-chat-smoke', 'parallel-tools-smoke', 'extensi
   'board-smoke', 'context-smoke',
   // 0.96: kill Maxwell mid-reply and open the profile again.
   'crash-smoke',
+  // 0.97: a tool's own page (MCP Apps) in its sandboxed window; Knowledge folders and ACP agents.
+  'mcp-app-smoke', 'knowledge-smoke',
   // 0.93.2: file previews, with the fixtures npm run verify makes from dist/test-python (SETUP.md).
   'file-smoke'];
 const TIMEOUT = 5 * 60_000;

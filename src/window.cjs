@@ -48,6 +48,9 @@ async function createWindow(host, show = true, { hidden = false } = {}) {
     rewriteItems(params, (name, value) => web.send('event', name, value), available));
   applySpelling(web.session, host.db?.prefs);
   host.dialog ||= nativeDialogs(win);
+  // MCP Apps (0.97): a tool's own page, in a window of its own.
+  // Themes have names (ink, midnight…), so the page is dark or light by the theme's background.
+  host.openApp ||= spec => require('./mcp-apps.cjs').open({ ...spec, theme: require('./mcp-apps.cjs').shade(colors[resolveTheme(host.db?.prefs?.theme, require('electron').nativeTheme.shouldUseDarkColors)]) });
   require('./file-window.cjs').attachFiles(win,host);
   // Voice input (0.40): Windows dictation on this PC; text comes back as 'voice' events.
   // 0.69: or offline Moonshine, when chosen in Settings (downloads its model on first use).

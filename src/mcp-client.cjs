@@ -79,7 +79,10 @@ function response(packet, id) {
     throw Object.assign(new McpError(message), { code });
   }
   check(!Object.hasOwn(packet, 'error') && record(packet.result));
-  check(!packet.result.inputRequests, 'This MCP operation requires interactive input from the server’s native client.');
+  // Multi round-trip requests (2026-07-28): the server pauses to ask for a sign-in, a
+  // choice or a form. Maxwell does not answer these yet, so the request stops here.
+  check(packet.result.resultType !== 'input_required' && !packet.result.inputRequests,
+    'This MCP server paused to ask for more input, such as a sign-in, a choice or a form. Maxwell cannot answer that yet, so the request stopped. Finish this step in the server’s own app, then try again.');
   return packet.result;
 }
 
@@ -389,6 +392,38 @@ function resultText(result, field) {
   return lines.join('\n\n');
 }
 
+// MCP Apps (0.97): a tool can name a ui:// page that shows its result, and who may
+// call it: the model, the page, or both. The deprecated flat key is still read.
+const VISIBILITY = ['model', 'app'];
+function appUi(meta) {
+  if (!record(meta)) return null;
+  const ui = record(meta.ui) ? meta.ui : {};
+  const uri = typeof ui.resourceUri === 'string' ? ui.resourceUri : meta['ui/resourceUri'];
+  const visibility = Array.isArray(ui.visibility) && ui.visibility.length && ui.visibility.every(v => VISIBILITY.includes(v)) ? [...new Set(ui.visibility)] : [...VISIBILITY];
+  const page = typeof uri === 'string' && uri.length <= 2048 && /^ui:\/\/[^\s"'<>\\]+$/.test(uri) && plain(uri, 2048) ? uri : '';
+  if (!page && visibility.length === 2) return null;
+  return { ...(page && { resourceUri: page }), visibility };
+}
+const HOST = /^(?:\*\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+(?::\d{1,5})?$/i;
+// Only https origins, as plain host names; anything else is dropped.
+function origins(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const v of list.slice(0, 32)) {
+    if (typeof v !== 'string') continue;
+    const host = v.replace(/^https:\/\//i, '').replace(/\/$/, '');
+    if (/^[a-z][a-z0-9+.-]*:/i.test(host) && !/^[^/:]+:\d+$/.test(host)) continue;
+    if (HOST.test(host) && !out.includes(host.toLowerCase())) out.push(host.toLowerCase());
+  }
+  return out;
+}
+function appCsp(meta) {
+  const csp = record(meta?.ui?.csp) ? meta.ui.csp : {};
+  return { connectDomains: origins(csp.connectDomains), resourceDomains: origins(csp.resourceDomains),
+    frameDomains: origins(csp.frameDomains), baseUriDomains: origins(csp.baseUriDomains) };
+}
+const MAX_PAGE = 2 * 1024 * 1024, MAX_RAW = 1024 * 1024;
+
 const groups = [
   ['tools','tools/list','tools'],
   ['resources','resources/list','resources'],
@@ -408,6 +443,7 @@ class McpClient {
   #headers = new Map();
   #catalog;
   #listedRevision;
+  #ui = new Map();
   constructor(config, {timeoutMs = 30000} = {}) {
     this.#config = validateConfig(config);
     check(Number.isInteger(timeoutMs) && timeoutMs > 0 && timeoutMs <= 900000, 'Check the MCP timeout.');
@@ -539,6 +575,8 @@ class McpClient {
       const raw = boundedJSON(entry.inputSchema, {schema:true});
       check(this.#clean(raw) === raw);
       item.inputSchema = entry.inputSchema;
+      const ui = appUi(entry._meta);
+      if (ui) item.ui = ui;
       if (this.#protocol === MODERN && this.#config.transport === 'http') headers.set(name, parameterHeaders(entry.inputSchema));
     } else if (group === 'prompts') {
       const args = entry.arguments ?? [];
@@ -595,6 +633,10 @@ class McpClient {
           cursors.add(cursor);
         }
       }
+      // Tools only a page may call never reach the model's toolbox.
+      this.#ui = new Map(result.tools.filter(t => t.ui).map(t => [t.name, t.ui]));
+      result.appTools = result.tools.filter(t => t.ui && !t.ui.visibility.includes('model'));
+      result.tools = result.tools.filter(t => !t.ui || t.ui.visibility.includes('model'));
       this.#headers = headers;
       this.#catalog = catalog;
       this.#listedRevision = revision;
@@ -609,6 +651,11 @@ class McpClient {
       check(this.#catalog?.[group].has(id) ||
         (read && this.#catalog?.templates.size && /^[a-z][a-z0-9.+-]*:[^\s{}]+$/i.test(id)),
         'Refresh the MCP catalog and select an available item.');
+      if (group === 'tools') {
+        const ui = this.#ui.get(id);
+        check(options?.app ? !ui || ui.visibility.includes('app') : !ui || ui.visibility.includes('model'),
+          options?.app ? 'This tool cannot be called from its page.' : 'This tool is only for its own page.');
+      }
       const params = read ? {uri:id} : {name:id, arguments:args};
       if (!read) {
         check(record(args) && (group !== 'prompts' || Object.values(args).every(v => typeof v === 'string')),
@@ -619,7 +666,37 @@ class McpClient {
         group === 'tools' ? ['tools/call','content'] : ['prompts/get','messages'];
       const result = await this.#rpc(method, params, signal);
       const text = this.#clean(resultText(result, field));
-      return {text:text.slice(0, MAX_TEXT).toWellFormed(), isError:result.isError === true, truncated:text.length > MAX_TEXT};
+      return {text:text.slice(0, MAX_TEXT).toWellFormed(), isError:result.isError === true, truncated:text.length > MAX_TEXT,
+        ...(options?.raw && group === 'tools' && {raw:this.#raw(result)})};
+    });
+  }
+  // The whole tool result, for a page to show (MCP Apps). Secrets are redacted and
+  // control characters replaced, as for text; anything over 1 MB is left out.
+  #raw(result) {
+    const keep = {content:Array.isArray(result.content) ? result.content : [], isError:result.isError === true,
+      ...(record(result.structuredContent) && {structuredContent:result.structuredContent}), ...(record(result._meta) && {_meta:result._meta})};
+    let json;
+    try { json = JSON.stringify(keep); } catch { return null; }
+    if (json.length > MAX_RAW) return null;
+    try { return JSON.parse(this.#clean(json)); } catch { return null; }
+  }
+  // A tool's own page: listed tools only, HTML with the MCP App profile, 2 MB at most.
+  uiFor(name) { return this.#ui.get(name) || null; }
+  async readUi(uri, options) {
+    check(this.connected, disconnected);
+    return this.#run(options, async signal => {
+      check([...this.#ui.values()].some(u => u.resourceUri === uri), 'Refresh the MCP catalog and choose a tool with a page.');
+      const result = await this.#rpc('resources/read', {uri}, signal);
+      check(Array.isArray(result.contents) && result.contents.length >= 1);
+      const page = result.contents.find(c => record(c) && c.uri === uri) || result.contents[0];
+      check(record(page) && typeof page.mimeType === 'string' && /^text\/html\s*;\s*profile=mcp-app\s*$/i.test(page.mimeType), 'This tool’s page is not an MCP App.');
+      let html;
+      if (typeof page.text === 'string') html = page.text;
+      else if (typeof page.blob === 'string' && /^[A-Za-z0-9+/=\s]*$/.test(page.blob)) html = Buffer.from(page.blob, 'base64').toString('utf8');
+      check(typeof html === 'string' && html.length > 0 && Buffer.byteLength(html) <= MAX_PAGE, 'This tool’s page is empty or larger than 2 MB.');
+      const meta = record(page._meta) ? page._meta : {};
+      return {uri, html:html.toWellFormed(), csp:appCsp(meta), prefersBorder:meta.ui?.prefersBorder !== false,
+        domain:typeof meta.ui?.domain === 'string' ? this.#clean(meta.ui.domain).slice(0, 200) : ''};
     });
   }
   callTool(name, args = {}, options) { return this.#action('tools', name, args, options); }
@@ -632,4 +709,4 @@ class McpClient {
   }
 }
 
-module.exports = {McpClient, validateConfig};
+module.exports = {McpClient, validateConfig, appUi, appCsp, origins};

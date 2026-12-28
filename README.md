@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>Many AI assistants. One workspace.</b><br>
-  Run Codex, Claude Code, Antigravity, Grok Build, OpenCode, Nyquest and API models side by side.<br>
+  Run Codex, Claude Code, Antigravity, Grok Build, OpenCode, any ACP coding agent, Nyquest and API models side by side.<br>
   Hand a conversation from one to the next, or have them work on it together.
 </p>
 
@@ -17,7 +17,7 @@
 
 ![Maxwell: the home screen, with conversations on the left and assistants on the right](docs/screenshots/home.png)
 
-Maxwell 0.96.0 is a local Windows x64 app, free and open source under the Apache License 2.0. It uses the assistants you already have: the coding CLIs installed on your PC, API keys you add, and the websites you sign in to. Your chats stay on your PC in a profile encrypted by Windows. Each release is built and published from this repository by GitHub Actions; releases are not code-signed yet (see the [code signing policy](#code-signing-policy)).
+Maxwell 0.97.0 is a local Windows x64 app, free and open source under the Apache License 2.0. It uses the assistants you already have: the coding CLIs installed on your PC, API keys you add, and the websites you sign in to. Your chats stay on your PC in a profile encrypted by Windows. Each release is built and published from this repository by GitHub Actions; releases are not code-signed yet (see the [code signing policy](#code-signing-policy)).
 
 > **Now simply Maxwell.** Gambit became Nyquest Maxwell in 0.48.0 and is Maxwell from 0.63.0. Same app: updating keeps your chats, settings, projects and shortcuts. See [Coming from Gambit or Nyquest Maxwell](#coming-from-gambit-or-nyquest-maxwell).
 
@@ -55,7 +55,9 @@ No project is needed, and Maxwell remembers your team. See [Projects and swarms]
 
 ![The tool library listing built-in tools, plugins and web shortcuts](docs/screenshots/tools.png)
 
-- **[Plugins & MCP](EXTENSIONS.md)**: connect MCP servers once and share their tools with every assistant, or start from seven starter servers such as Files, Git and GitHub. You review each tool call.
+- **[Plugins & MCP](EXTENSIONS.md)**: connect MCP servers once and share their tools with every assistant, or start from seven starter servers such as Files, Git and GitHub. You review each tool call. A tool with its own page (MCP Apps) opens it in a sandboxed window.
+- **ACP agents**: add up to three more coding agents that speak the Agent Client Protocol, from the ACP Registry or a program you have, in **Connections → Add an ACP agent**. They run with the chat's access and Maxwell's approval cards, like OpenCode.
+- **Knowledge folders**: pick a folder of reference files for a project, and Codex, Claude Code and the API assistants search it on your PC and cite file and lines.
 - **Tool library** (**Ctrl + J**): over 400 tools, commands and shortcuts across all assistants, filtered by assistant and category.
 - **[Browser](WEB-TOOLS.md)**: Google, ChatGPT, Claude and other sites in tabs, each in its own private session.
 - **[Create](Google-Media.md)**: make images, video and music with Google's models from a chat.
@@ -122,7 +124,7 @@ Maxwell sends no telemetry, analytics or crash reports to its authors. It transf
 
 - Messages, attached files and pictures go to the provider you choose for that chat: a coding CLI (Codex, Claude Code, Antigravity, Grok Build, OpenCode) or an API service you connected. OpenCode sends them on to the model providers you signed in to there. Their privacy policies apply to what they receive.
 - Services you set up yourself: usage and model lists from connected providers, Telegram approvals, Google Colab, scheduled tasks and websites you open in Maxwell.
-- Installs you start: WinGet packages and optional tools.
+- Installs you start: WinGet packages and optional tools, and ACP agents from the ACP Registry (the list from `cdn.agentclientprotocol.com`; a download is checked against the registry's SHA-256).
 - Models you choose, each downloaded once and checked against a fixed SHA-256: the Moonshine voice model from Hugging Face, and a second OCR language from jsDelivr (`cdn.jsdelivr.net`).
 - **One exception:** by default Maxwell asks GitHub (`api.github.com`) once at startup whether a newer release exists. That request carries no chat content, keys or account data. Turn it off in **Settings → Updates**.
 

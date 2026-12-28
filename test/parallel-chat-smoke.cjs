@@ -162,7 +162,8 @@ async function smoke() {
     ['grok','Trace the build script','Following the build steps.'],
     ['opencode','Find the slow test','Timing each test file.']
   ].map(([id,text,partial],n)=>({id,text,partial,status:'Step '+(n+1),answer:'Result for '+text.toLowerCase()+'.'}));
-  assert.deepEqual(new Set(jobs.map(j=>j.id)),new Set(providers));
+  // ACP agent slots (0.97) are listed only once an agent is added there; knowledge-smoke adds one.
+  assert.deepEqual(new Set(jobs.map(j=>j.id)),new Set(providers.filter(id=>!/^acp[123]$/.test(id))));
   await until(q('#welcome'));
   await js('chatPanel.act("panelTab","assistants");inspector()');
   for (const [n,job] of jobs.entries()) {

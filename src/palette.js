@@ -27,7 +27,7 @@ const paletteUI=(()=>{
     ['quit','close','Quit Maxwell','exit close stop tray notification area ctrl q']];
   const CHAT_ACTIONS=c=>[
     ...(c.folder?[['worktree','branch','Work on a branch','git worktree merge'],['edits','shield','Change access','permissions read edit full check']]:[]),
-    ...(c.folder?[['memory','book','Project memory','remember notes facts conventions folder']]:[]),
+    ...(c.folder?[['memory','book','Project memory','remember notes facts conventions folder'],['knowledge','search','Knowledge folder','reference files docs specs search cite rag']]:[]),
     ...(agents.includes(c.id)?[['agentOptions','spark','Assistant options','plan mode web search subagents memory']]:[]),
     // Each assistant option on its own (0.85), and what the assistant can do here.
     ...(AGENT_OPTIONS[c.id]||[]).map(k=>['optionToggle','spark',metalabel(c.id)+' · '+(c.agentOptions?.[k]?'Turn off ':'Turn on ')+OPTION_TEXT[k][0],'assistant option '+k+' '+OPTION_TEXT[k][1],k]),

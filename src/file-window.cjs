@@ -12,7 +12,9 @@ function registerScheme(){
   protocol.registerSchemesAsPrivileged([{scheme,privileges:{standard:true,secure:true,stream:true}},
     {scheme:require('./ocr.cjs').SCHEME,privileges:{standard:true,secure:true,supportFetchAPI:true}},
     // maxwell-voice serves the hidden Moonshine microphone page only (src/voice-moonshine.cjs, 0.69).
-    {scheme:require('./voice-moonshine.cjs').SCHEME,privileges:{standard:true,secure:true}}]);
+    {scheme:require('./voice-moonshine.cjs').SCHEME,privileges:{standard:true,secure:true}},
+    // maxwell-app serves MCP App windows only (src/mcp-apps.cjs, 0.97).
+    {scheme:require('./mcp-apps.cjs').SCHEME,privileges:{standard:true,secure:true}}]);
 }
 
 function copySource(host){

@@ -1115,6 +1115,25 @@ test('a branch forks Antigravity and OpenCode sessions too, and every coding ass
   assert.equal(calls.at(-1).reasoning, undefined);
 });
 
+test('a branch forks an ACP agent’s session too (0.97)', async t => {
+  const f = fixture(t);
+  const { cmd, send, calls, backend, host } = f;
+  const ids = ['sess-one', 'sess-two'];
+  let next = 0;
+  backend.reply = async args => ({ text: 'ok', usage: { input: 1, output: 1 }, ...(args.session && { session: args.session.mode === 'new' || args.session.fork ? ids[next++] : args.session.id }) });
+  await cmd('scan');
+  await cmd('acpSave', { name: 'Agent', command: process.execPath, args: ['acp'] });
+  await cmd('folder');
+  await cmd('switch', { id: 'acp1' });
+  await send('First');
+  assert.equal(calls.at(-1).id, 'acp1');
+  assert.equal(calls.at(-1).agent.name, 'Agent');
+  await cmd('branch', { index: 0 });
+  await send('Second');
+  assert.deepEqual(calls.at(-1).session, { mode: 'resume', id: ids[0], fork: true });
+  assert.equal((await cmd('view')).chat.native.session, ids[1]);
+});
+
 test('a temporary chat is not listed or searched, goes when you leave it, and Keep this chat keeps it (0.90)', async t => {
   const { cmd, send, host } = fixture(t);
   await cmd('scan');

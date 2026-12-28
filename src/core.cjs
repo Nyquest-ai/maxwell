@@ -259,6 +259,7 @@ function restore(db) {
   if (db.projectChecks !== undefined && (!db.projectChecks || typeof db.projectChecks !== 'object' || Array.isArray(db.projectChecks))) delete db.projectChecks;
   // Fingerprints of the MAXWELL.md text the user approved or kept off (0.80).
   for (const k of ['sharedApproved', 'sharedDeclined']) if (db[k] !== undefined && !/^[a-f0-9]{64}$/.test(db[k])) delete db[k];
+  require('./knowledge.cjs').restore(db);
   if (db.projectMemory !== undefined) {
     if (!db.projectMemory || typeof db.projectMemory !== 'object' || Array.isArray(db.projectMemory)) delete db.projectMemory;
     else for (const [key, m] of Object.entries(db.projectMemory)) if (!/^[a-f0-9]{64}$/.test(key) || typeof m?.text !== 'string' || m.text.length > 6000) delete db.projectMemory[key];

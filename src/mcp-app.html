@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MCP App</title>
+<style>
+:root{font:13px/1.4 'Segoe UI Variable Text','Segoe UI',sans-serif;color-scheme:light;--bg:#fff;--text:#202031;--muted:#6b6d81;--line:#e8e8f0}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#191923;--text:#f0f0fe;--muted:#a09fb4;--line:#2d2c3c}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text)}
+body{display:flex;flex-direction:column}
+header{padding:8px 12px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:baseline;flex:none}
+header b{font-weight:600}header small{color:var(--muted)}
+main{flex:1;min-height:0;display:flex}
+iframe{flex:1;border:0;width:100%;height:100%;background:transparent}
+main.border{padding:8px}main.border iframe{border:1px solid var(--line);border-radius:8px}
+#error{padding:16px;color:#ca375c}
+</style>
+</head>
+<body>
+<header><b id="title">MCP App</b><small id="note">A page from an MCP server. Maxwell asks you before it runs a tool or opens a link.</small></header>
+<main id="main"></main>
+<script src="maxwell-app://host/mcp-app.js"></script>
+</body>
+</html>

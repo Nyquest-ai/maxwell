@@ -112,13 +112,22 @@ Under **Shared MCP**, **Starter servers** lists common servers. **Set up** fills
 
 Node.js servers run the official `@modelcontextprotocol` package through the npx that comes with Node.js. Maxwell uses Node.js from `C:\Program Files\nodejs` only. Python servers run through `uvx`, found in uv's own install folders (`%USERPROFILE%\.local\bin`, WinGet or Cargo), never through PATH. Install uv from [docs.astral.sh/uv](https://docs.astral.sh/uv/), or choose `uvx.exe` with **Browse**. For GitHub, the `/readonly` address offers read tools only. Remove `/readonly` from the URL to allow changes. A starter disappears from the list once you save a server with its name.
 
+## Tool pages (MCP Apps)
+
+Some MCP tools come with their own page that shows the result, such as a chart, a table you can sort or a form (the MCP Apps extension, 0.97). After such a tool runs, from **Run** in Plugins & MCP or during an assistant's reply, **Open page** appears on the result and under **Tool pages** in Shared MCP. Maxwell asks first and says which sites, if any, the page may reach.
+
+- The page opens in its own window with a private, in-memory session. It cannot reach Maxwell's window, your files, cookies or storage, or any site except the https sites its server declared, and it cannot open pop-ups, downloads or other pages.
+- It can ask Maxwell to run its own server's tools (only those the server lets a page call), to read the server's resources, to open an https link, or to put text in your message box. Maxwell asks you before each tool call, with **Allow once** or **Allow in this window**, and before opening a link. Text from a page is never sent until you press Send.
+- Tools a server marks as for its page only are not offered to assistants, and tools marked for assistants only cannot be called from a page.
+- Results with a page stay in memory, 20 at most, until Maxwell closes. Pages are not offered for Google Colab.
+
 ## Bring your own server
 
 - **Streamable HTTP** accepts HTTPS or loopback HTTP. Use the dedicated bearer token, X-API-Key or X-Goog-Api-Key field. URLs with credentials, query strings or fragments are rejected. Use the provider's native manager for browser OAuth or other authentication.
 - **Local program** accepts an absolute path to a trusted Windows executable, a JSON array of arguments, an optional folder and a JSON object containing environment variables. For example, choose the installed Node executable and enter a JSON array containing the absolute path to the server script. Maxwell starts the executable directly. Local programs can access your Windows files independently of the chat's edit setting. Never put credentials in arguments.
 - **Replace** overwrites the saved definition and clears its credentials. **Disconnect** ends the session. **Remove** forgets the saved definition in Maxwell. Server definitions are stored in the Windows-encrypted profile. Credentials are not copied from provider configurations.
 - [Saved tool selections](#saved-tool-selections) are separate from conversation history. Results returned to an assistant can appear in its reply and future handoffs. Keep sensitive content out of drafts and check each tool's destination.
-- The shared client reads bounded text and structured responses. It identifies binary attachments without opening them. It supports modern MCP discovery and legacy initialization. It does not grant server-initiated sampling, elicitation or filesystem root requests. Tools, prompts, resources and templates are listed up to 250 entries per category within message limits.
+- The shared client reads bounded text and structured responses. It identifies binary attachments without opening them. It supports modern MCP discovery and legacy initialization. It does not grant server-initiated sampling, elicitation or filesystem root requests. When a server pauses a request to ask for more input (a sign-in, a choice or a form, the 2026-07-28 multi round-trip), Maxwell stops the request and says so; finish that step in the server's own app. Tools, prompts, resources and templates are listed up to 250 entries per category within message limits.
 
 ## Provider references
 

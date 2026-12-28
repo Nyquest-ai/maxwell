@@ -32,6 +32,8 @@ const extensionUI = (() => {
   const line=(name,info,buttons,ico='box')=>'<div class="exRow"><span class="exMark">'+icon(ico,18)+'</span><div class="exName"><b>'+esc(name)+'</b><small>'+esc(info)+'</small></div><div class="exActions">'+buttons+'</div></div>';
   // Starter servers (0.66) come from src/mcp-presets.cjs once per window.
   let starters=null;
+  // Tool pages (MCP Apps, 0.97): results from tools with their own page in this chat.
+  let pages=[];
   let id,tab,uuid,data,rows=[],query='',page=0,server,group,item,editing,request,run=0,selected=[],cachedCatalog=false,shareSelection=false;
   const shareWith='Codex, Claude and Antigravity';
   const sharedBadge=s=>s.shared?'<small class="exShared">'+icon('branch',13)+esc(s.borrowed?'Shared by '+title(s.owner):'Shared with 3')+'</small>':'';
@@ -42,7 +44,7 @@ const extensionUI = (() => {
   const modalOpen=()=>dlg.open&&dlg.classList.contains('exWindow');
   function nav(){
     const links=ids=>ids.map(p=>actionBtn('provider',mark(p)+esc(title(p)),p,p===id?'selected':'')).join('');
-    return '<nav class="exNav"><div class="eyebrow">Assistants</div>'+links(all)+'<div class="eyebrow">In the browser</div>'+links(web)+'</nav>';
+    return '<nav class="exNav"><div class="eyebrow">Assistants</div>'+links(all.filter(p=>!isAcp(p)))+'<div class="eyebrow">In the browser</div>'+links(web)+'</nav>';
   }
   function frame(content,foot='',tabs=true){
     const available=web.includes(id)?[]:native()?Object.keys(tabNames).filter(k=>id!=='antigravity'||!['catalog','marketplaces'].includes(k)):['shared','chat'];
@@ -232,6 +234,8 @@ const extensionUI = (() => {
       (presets?'<div class="row"><small>Documentation servers</small>'+presets+'</div>':'')+
       (starting.length?'<div class="exStarters"><h4>Starter servers</h4><p>Set up fills in the server form for you to check and save. Connecting asks before the program runs, and you approve each tool call.</p>'+
         starting.map(s=>line(s.name,s.about+' · '+s.runtime,actionBtn('starter','Set up',s.id,'outline','plus'),'plug')).join('')+'</div>':'')+
+      (pages.length?'<div class="exStarters"><h4>Tool pages</h4><p>Some tools come with a page that shows their result. These are from this chat and stay until Maxwell closes.</p>'+
+        pages.map(p=>line(p.server+' / '+p.tool,new Date(p.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+(p.live?'':' · Server disconnected'),p.live?actionBtn('openApp','Open page',p.run,'outline','external'):'','box')).join('')+'</div>':'')+
       hint('Maxwell remembers your tools on this PC. Reconnect after restarting to restore matching tools. You review every model-requested call. Shared tools stay out of swarms and media jobs.'));
   }
   async function onlineCatalog(){
@@ -256,6 +260,8 @@ const extensionUI = (() => {
     id=newId;uuid=state.chat.uuid;tab=nextTab||(native()?'plugins':'shared');
     server=null;item=null;query='';page=0;
     if(web.includes(id))return browserPage();
+    // ACP agents (0.97) keep their own MCP servers; Maxwell's are not passed to them.
+    if(isAcp(id))return frame(empty('MCP for '+title(id),title(id)+' uses the MCP servers set up in its own settings. Maxwell’s shared MCP tools are not passed to ACP agents. Choose another assistant to use them.'),'',false);
     if(!refresh&&!['shared','chat'].includes(tab)&&data?.id===id&&(tab!=='catalog'||cachedCatalog))return show();
     const catalog=tab==='catalog';
     frame('<div class="exEmpty" role="status">'+icon('sync',25)+'<b>'+(catalog?'Reading plugin sources…':'Reading connections…')+'</b></div>',btn('extStop','stop','Stop','outline'));
@@ -263,6 +269,8 @@ const extensionUI = (() => {
       const result=await rpc(tab==='shared'?'list':tab==='chat'?'skills':'inventory',{catalog});
       if(token!==run||!modalOpen())return;
       data=result;cachedCatalog=catalog;
+      pages=tab==='shared'?await rpc('appRuns').catch(()=>[]):[];
+      if(token!==run||!modalOpen())return;
       show();
     }catch(e){
       if(token!==run||!modalOpen())return;
@@ -402,7 +410,7 @@ const extensionUI = (() => {
     finally{if(colab)await sync();}
     if(!element.isConnected)return;
     output=result.text;
-    element.innerHTML=head(result.isError?'Server reported an error':'Result',actionBtn('copy','Copy')+(!result.isError?actionBtn('insert','Add to draft','','outline','plus'):''))+
+    element.innerHTML=head(result.isError?'Server reported an error':'Result',(result.app?actionBtn('openApp','Open page',result.app.run,'primary','external'):'')+actionBtn('copy','Copy')+(!result.isError?actionBtn('insert','Add to draft','','outline','plus'):''))+
       (result.truncated?hint('Showing a shortened result.'):'')+'<pre class="exCode">'+esc(output)+'</pre>';
     element.scrollIntoView({block:'nearest'});
   }
@@ -531,6 +539,7 @@ const extensionUI = (() => {
       }
       case 'ext:detail':return detail(Number(arg));
       case 'ext:execute':return execute();
+      case 'ext:openApp':await rpc('openApp',{run:arg});return say('The page opened in its own window.');
       case 'ext:copy':await call('copy',output);return say('Result copied');
       case 'ext:insert':{
         const addition='MCP reference from '+server.name+' / '+itemKey()+'\n'+output+'\nEnd of MCP reference';
