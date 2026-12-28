@@ -142,3 +142,23 @@ test('the copies kept by the 0.76 conversion are measured and can be removed, ne
   assert.throws(() => removeOldCopies(dir), /not a plain folder/);
   assert.equal(fs.existsSync(path.join(elsewhere, 'keep.txt')), true);
 });
+
+test('a new profile key waits until Chromium has saved its own key in Local State; an existing key does not wait (0.96)', async () => {
+  const { unlock, persisted } = require('../src/vault.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-vault-ls-'));
+  made.push(dir);
+  const localState = path.join(dir, 'Local State');
+  setTimeout(() => fs.writeFileSync(localState, JSON.stringify({ os_crypt: { audit_enabled: true, encrypted_key: 'RFBBUEk=' } })), 300);
+  let started = Date.now();
+  const key = await unlock(fakeStorage(), dir, { localState, wait: 5000 });
+  assert.equal(key.length, 32);
+  assert.ok(Date.now() - started >= 250, 'waited for Local State');
+  started = Date.now();
+  assert.deepEqual(await unlock(fakeStorage(), dir, { localState: path.join(dir, 'missing'), wait: 5000 }), key);
+  assert.ok(Date.now() - started < 250, 'an existing key unlocks without waiting');
+  // Local State without Chromium's key does not count, and the wait has a limit.
+  const other = path.join(dir, 'Other State');
+  fs.writeFileSync(other, JSON.stringify({ browser: {} }));
+  assert.equal(await persisted(other, 200, 20), false);
+  assert.equal(await persisted(localState, 200, 20), true);
+});

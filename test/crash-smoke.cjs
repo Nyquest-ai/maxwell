@@ -67,7 +67,7 @@ async function maxwell(profile, runCli) {
   const cli = require(path.join(src, 'cli.cjs'));
   cli.listModels = async ({ id }) => cli.fallbackModels(id).map((item, i) => ({ ...item, isDefault: i === 0 }));
   cli.runCli = runCli;
-  const host = new Host({ dir: profile, vault: await require(path.join(src, 'vault.cjs')).createVault({ storage: safeStorage, dir: profile }), cli,
+  const host = new Host({ dir: profile, vault: await require(path.join(src, 'vault.cjs')).createVault({ storage: safeStorage, dir: profile, localState: path.join(profile, 'Local State') }), cli,
     api: { checkApi: async () => ({ models: [] }) }, readMeters: async () => ({}), dialog: { directory: async () => '', files: async () => [] } });
   await host.scan();
   const win = await createWindow(host, false);

@@ -2,7 +2,7 @@
 
 Highlights of each release, newest first. Each release on [GitHub Releases](https://github.com/Nyquest-ai/maxwell/releases) has full notes and the installer. Releases before 0.48.0 were called Gambit, and 0.48.0 to 0.62.0 Nyquest Maxwell.
 
-**New in 0.96.0** — **Your agents from your phone, and nothing lost in a crash.** On Telegram, `/board` lists every chat that needs you, is working or is ready to review, with **Stop**, **Reply** and **Diff** buttons; `/steer 2 …` adds to a running reply and a daily digest sums up what finished, what failed and what it cost. If Maxwell is killed mid-reply, the text written so far, the question, your drafts and your open tabs come back. Maxwell.exe now refuses to start with a changed app.asar and ignores NODE_OPTIONS and --inspect.
+**New in 0.96.0** — **Your agents from your phone, and nothing lost in a crash.** On Telegram, `/board` lists every chat that needs you, is working or is ready to review, with **Stop**, **Reply** and **Diff** buttons; `/steer 2 …` adds to a running reply and a daily digest sums up what finished, what failed and what it cost. If Maxwell is killed mid-reply, the text written so far, the question, your drafts and your open tabs come back, and a crash in the first seconds of a new profile can no longer lock it. Maxwell.exe now refuses to start with a changed app.asar and ignores NODE_OPTIONS and --inspect.
 
 **New in 0.95.1** — **No terminal window during updates.** On Windows 11 a Windows Terminal window titled powershell.exe stayed open while Maxwell updated. Maxwell now starts its update helper hidden, so you only see the Updating Maxwell card.
 

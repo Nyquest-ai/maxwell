@@ -40,7 +40,7 @@ else {
     const colabExe = require('node:fs').lstatSync(colab,{throwIfNoEntry:false})?.isFile() ? colab : undefined;
     // The profile key (0.76): unlocked once with safeStorage's asynchronous API;
     // the first start converts files from earlier versions after copying them.
-    const vault = await require('./vault.cjs').createVault({ storage:safeStorage, dir:app.getPath('userData') });
+    const vault = await require('./vault.cjs').createVault({ storage:safeStorage, dir:app.getPath('userData'), localState:path.join(app.getPath('userData'),'Local State') });
     const host = new Host({ dir:app.getPath('userData'), vault, cli, api, readMeters, colabExe,
       projectRoot:folders.home(app.getPath('documents')) });
     // A missing or unavailable external library shouldn't block ordinary chats.
