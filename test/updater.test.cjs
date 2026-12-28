@@ -176,6 +176,7 @@ test('the installer waiter is started through WMI and waits for every Maxwell pr
   assert.ok(!calls[0].opts.detached, 'PowerShell started detached exits without running');
   const starter = calls[0].args.at(-1);
   assert.match(starter, /Invoke-CimMethod -ClassName Win32_Process -MethodName Create/);
+  assert.match(starter, /ProcessStartupInformation = \(New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @\{ ShowWindow = \[uint16\]0 \}\)/, 'the waiter starts hidden, so Windows Terminal never shows it');
   const waiter = Buffer.from(/-EncodedCommand ([A-Za-z0-9+/=]+)/.exec(starter)[1], 'base64').toString('utf16le');
   assert.match(waiter, /Wait-Process -Id 4321 .*Get-Process -Name 'Maxwell' .*\$_\.Path -eq \$exe .*Start-Process -FilePath '.*Gambit-Setup-0\.19\.0-x64\.exe'/);
   assert.ok(waiter.includes("$exe='" + exe + "'"));

@@ -226,7 +226,11 @@ function launchInstaller(file, pid = process.pid, spawn = childProcess.spawn, ex
   ].join('; ');
   const encoded = Buffer.from(waiter, 'utf16le').toString('base64');
   const command = '"' + shell + '" -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ' + encoded;
-  const starter = "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '" + command + "' }; exit [int]$r.ReturnValue";
+  // ShowWindow 0 (SW_HIDE) starts the waiter's console hidden. Without it,
+  // Windows 11 hands the console to Windows Terminal, which shows a visible
+  // powershell.exe window for the whole update; -WindowStyle Hidden can't hide it.
+  const hidden = "(New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 })";
+  const starter = "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '" + command + "'; ProcessStartupInformation = " + hidden + " }; exit [int]$r.ReturnValue";
   return new Promise((resolve, reject) => {
     const child = spawn(shell, ['-NoProfile', '-NonInteractive', '-Command', starter], { stdio: 'ignore', windowsHide: true });
     const timer = setTimeout(() => { child.kill?.(); reject(Error('Setup could not be started. Run ' + file + ' after closing Maxwell.')); }, 30000);
