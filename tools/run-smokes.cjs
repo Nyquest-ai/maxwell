@@ -32,6 +32,8 @@ const SMOKES = ['smoke', 'parallel-chat-smoke', 'parallel-tools-smoke', 'extensi
   'crash-smoke',
   // 0.97: a tool's own page (MCP Apps) in its sandboxed window; Knowledge folders and ACP agents.
   'mcp-app-smoke', 'knowledge-smoke',
+  // 0.98: another chat on request, the cost estimate and the API context meter.
+  'chats-smoke',
   // 0.93.2: file previews, with the fixtures npm run verify makes from dist/test-python (SETUP.md).
   'file-smoke'];
 const TIMEOUT = 5 * 60_000;

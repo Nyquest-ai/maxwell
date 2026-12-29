@@ -124,7 +124,10 @@ function resize() {
     icon('hand',14)+btn('preview','','Preview context')+'<span>·</span>Shift + Enter for a new line'+meter;
 }
 // The context meter (0.90): how full the assistant's own context was after its last
-// reply here, from the numbers it reports (Codex, Claude Code, ACP agents that send them).
+// reply here, from the numbers it reports (Codex, Claude Code, ACP agents that send them),
+// and since 0.98 for API assistants whose provider lists the model's window.
+// Dollars as Spending shows them (0.98, the cost estimate in the preview).
+const dollars=n=>!Number.isFinite(n)?'—':n>0&&n<0.01?'<$0.01':'$'+n.toFixed(2);
 const kTokens=n=>n>=1e6?(n/1e6).toFixed(n%1e6?1:0)+'M':Math.round(n/1000)+'k';
 function contextMeter(c){
   const last=c.turns.at(-1),m=last?.context;
@@ -570,7 +573,7 @@ function notices() {
   else if(c.queued)html+='<div class="notice">'+icon('clock')+'<span class="ell">Sends after this reply: '+esc(c.queued.text.replace(/\s+/g,' ').slice(0,140))+'</span>'+btn('queueClear','edit','Edit')+'</div>';
   html+=compareUI.notice();
   if(!state.running)html+=gatherUI.notice(c);
-  if(state.review)html='<div class="notice warn">'+icon('plug')+esc(metalabel(c.id))+({memory:' wants to remember a note.',site:' wants to open a website.',command:' wants to run a command.'}[state.review.kind]||' needs approval for a tool call.')+btn('reviewCall','eye',state.review.kind==='memory'?'Review note':'Review call')+'</div>';
+  if(state.review)html='<div class="notice warn">'+icon('plug')+esc(metalabel(c.id))+({memory:' wants to remember a note.',chat:' wants to read another chat.',site:' wants to open a website.',command:' wants to run a command.'}[state.review.kind]||' needs approval for a tool call.')+btn('reviewCall','eye',state.review.kind==='memory'?'Review note':'Review call')+'</div>';
   if(state.updated&&!state.running)html+='<div class="notice">'+icon('spark')+esc('Maxwell updated to '+state.updated.version+(state.updated.from?' from '+state.updated.from:'')+'.')+
     (state.updated.items.length?btn('whatsNew','book','What’s new'):'')+btn('dismissUpdated','close','','mini','Dismiss')+'</div>';
   if(state.updateFailed&&!state.running)html+='<div class="notice warn">'+esc(updateFailText(state.updateFailed.code))+btn('updateNow','sync','Try again')+btn('dismissUpdated','close','','mini','Dismiss')+'</div>';
@@ -1048,6 +1051,7 @@ async function preview(ready=false,contextOnly=false) {
     <p>${p.native?.resume?'Continuing '+esc(p.destination)+'’s own session. Only your new message is sent.':p.last?'Last used on turn '+p.last+'. '+p.since+' newer turn(s).':'First handoff to this assistant.'}</p></div></div>
     ${compact?'<div class="notice warn">'+p.compacted+' turns excerpted and '+p.skipped+' omitted to fit. Choose <b>Summarize earlier turns</b> to send a summary instead, or pin essential details. '+(c.turns.length>=4?btn('compactChat','sync','Summarize earlier turns','outline','',c.uuid):'')+'</div>':''}
     ${p.summarized?'<details class="extHint"><summary>Turns 1 to '+p.summarized+' are sent as a summary by '+esc(metalabel(c.summary?.by||c.id))+'</summary><pre class="paper">'+esc(c.summary?.text||'')+'</pre>'+btn('compactClear','close','Remove summary','outline','',c.uuid)+'</details>':''}
+    ${p.cost?'<p class="hint">Estimated cost: about <b>'+esc(dollars(p.cost.input))+'</b> for what is sent to '+esc(p.cost.model)+', plus the reply at $'+esc(String(p.cost.outputRate))+' per million tokens. Tools and reasoning add to it. Your custom prices in Spending are used.</p>':''}
     ${p.instructions?'<div class="notice">Includes project instructions from '+esc(p.instructions)+'.</div>':''}
     ${p.documents?.length?'<div class="notice">Sends '+p.documents.map(d=>esc(d.name)).join(', ')+' as PDF document'+(p.documents.length>1?'s':'')+', so '+esc(p.destination)+' sees pages, tables and pictures.</div>':''}
     ${p.agentOptions?.cloud?'<div class="notice warn"><b>Codex Cloud</b> runs this reply in '+(p.agentOptions.cloudEnv?'the cloud environment '+esc(p.agentOptions.cloudEnv):'your default cloud environment')+' and uses your ChatGPT plan’s cloud usage. It chooses its own model, permissions and web access. Changes stay in the cloud, not in '+esc(c.folder?leaf(c.folder):'this PC')+'. Turn it off in Assistant options to work locally.</div>':''}
@@ -1187,6 +1191,7 @@ function preferences() {
     <label class="toggle"><input id="showReasoning" type="checkbox" ${p.showReasoning===true?'checked':''}> Show a summary of the reasoning under replies: OpenAI, Claude, Grok and Gemini API, Codex, Claude Code, Grok Build, OpenCode, and Antigravity when it runs over ACP</label>
     <label class="toggle"><input id="assistantBrowser" type="checkbox" ${p.assistantBrowser!==false?'checked':''}> Let Codex, Claude Code and the OpenAI, Claude and Grok APIs use the Maxwell browser (local dev servers at once, other sites after you allow them)</label>
     <label class="toggle"><input id="memoryTools" type="checkbox" ${p.memoryTools!==false?'checked':''}> Let assistants propose memory notes: Codex, Claude Code and the OpenAI, Claude and Grok APIs can read Maxwell memory and suggest notes, and you allow each one</label>
+    <label class="toggle"><input id="chatTools" type="checkbox" ${p.chatTools!==false?'checked':''}> Let assistants ask to read your other chats in the same project: they see titles only, and you allow each chat they read</label>
     <label class="toggle"><input id="pdfDocuments" type="checkbox" ${p.pdfDocuments===true?'checked':''}> Send attached PDFs to OpenAI, Claude, Antigravity and OpenCode as documents, so they see pages, tables and pictures</label>
     <p>The reasoning summary stays collapsed under each reply and is never sent to other assistants. OpenAI may ask you to verify your organization first. PDFs as documents can cost more tokens than their text; up to 5 PDFs and 32 MB per message.</p>
     <p>OpenAI, Anthropic, Grok, Nyquest and local models can then list, read and search project files, and with Project edits change them, like the coding assistants. Files such as .env and keys are never shared. Turn this off to send only attached snapshots.</p>
@@ -1618,7 +1623,7 @@ async function act(op,arg='') {
     }
     case 'compactChat': return compactChat(arg);
     case 'compactClear': await change('compactClear',{uuid:arg}); return say('Summary removed. Handoffs send excerpts again.');
-    case 'savePrefs': return change('prefs',{threshold:Number($('#threshold').value),theme:$('#theme').value,contextCap:Number($('#contextCap').value),readLogs:$('#logs').checked,autoQuota:$('#autoQuota').checked,autoWebMedia:$('#autoWebMedia').checked,reviewCommands:$('#reviewCommands').checked,nativeSessions:$('#nativeSessions').checked,checkpoints:$('#checkpoints').checked,toolBridge:$('#toolBridge').checked,linkTarget:$('#linkTarget').value,notifications:$('#notifications').checked,apiProjectTools:$('#apiProjectTools').checked,showReasoning:$('#showReasoning').checked,pdfDocuments:$('#pdfDocuments').checked,assistantBrowser:$('#assistantBrowser').checked,memoryTools:$('#memoryTools').checked,spellcheck:$('#spellcheck').checked,closeToTray:$('#closeToTray').checked,startWithWindows:$('#startWithWindows').checked,quickKey:$('#quickKey').checked,quickEntry:$('#quickEntry').checked,voiceEngine:$('#voiceEngine').value,...($('#ocrLanguage')?.dataset.loaded&&{ocrLanguage:$('#ocrLanguage').value}),localContext:Number($('#localContext').value),fallback:[...new Set([0,1,2].map(i=>$('#fallback'+i).value).filter(Boolean))]});
+    case 'savePrefs': return change('prefs',{threshold:Number($('#threshold').value),theme:$('#theme').value,contextCap:Number($('#contextCap').value),readLogs:$('#logs').checked,autoQuota:$('#autoQuota').checked,autoWebMedia:$('#autoWebMedia').checked,reviewCommands:$('#reviewCommands').checked,nativeSessions:$('#nativeSessions').checked,checkpoints:$('#checkpoints').checked,toolBridge:$('#toolBridge').checked,linkTarget:$('#linkTarget').value,notifications:$('#notifications').checked,apiProjectTools:$('#apiProjectTools').checked,showReasoning:$('#showReasoning').checked,pdfDocuments:$('#pdfDocuments').checked,assistantBrowser:$('#assistantBrowser').checked,memoryTools:$('#memoryTools').checked,...($('#chatTools')&&{chatTools:$('#chatTools').checked}),spellcheck:$('#spellcheck').checked,closeToTray:$('#closeToTray').checked,startWithWindows:$('#startWithWindows').checked,quickKey:$('#quickKey').checked,quickEntry:$('#quickEntry').checked,voiceEngine:$('#voiceEngine').value,...($('#ocrLanguage')?.dataset.loaded&&{ocrLanguage:$('#ocrLanguage').value}),localContext:Number($('#localContext').value),fallback:[...new Set([0,1,2].map(i=>$('#fallback'+i).value).filter(Boolean))]});
     case 'usage': return usage();
     case 'spending': return spendUI.panel();
     case 'worktree': return branchUI.open();

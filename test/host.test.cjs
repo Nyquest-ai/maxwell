@@ -48,6 +48,8 @@ function fixture(t) {
     host.db.prefs.checkpoints = false;
     // Memory tools (0.95) open a tool bridge for each Codex and Claude reply; they have their own tests.
     host.db.prefs.memoryTools = false;
+    // So do the chats tools (0.98) in a project with other chats.
+    host.db.prefs.chatTools = false;
     const cmd = host.command.bind(host);
     const preview = text => cmd('preview', { text });
     const send = async text => cmd('send', { text, signature: (await preview(text)).signature });

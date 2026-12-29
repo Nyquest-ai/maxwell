@@ -337,7 +337,8 @@ async function checkApi(options) {
     // Gemini lists "models/…" names and non-chat models (embeddings, Imagen, Veo, speech).
     if (options.id === 'googleai') models = models.map(m => m.replace(/^models\//, ''))
       .filter(m => /^gem(?:ini|ma)-/.test(m) && !/embed|image|imagen|veo|tts|audio|live|aqa|lyria|robotics/.test(m));
-    return { models: models.slice(0, 1000) };
+    // Context windows where the list gives them (0.98), for the context meter.
+    return { models: models.slice(0, 1000), windows: require('./model-windows.cjs').fromList(list.data) };
   });
 }
 
@@ -785,6 +786,8 @@ async function runTools(options, route, data) {
       if (reply.reasoning) result.reasoning = (result.reasoning ? result.reasoning + '\n\n' : '') + reply.reasoning;
       if (reply.settlement) result.settlement = true;
       if (reply.usage) {
+        // The last call's size is how full the context is (0.98); the sum counts the conversation once per round.
+        if (Number.isSafeInteger(reply.usage.input) && Number.isSafeInteger(reply.usage.output)) result.lastCall = reply.usage.input + reply.usage.output;
         result.usage ??= { input: 0, output: 0 };
         for (const k of ['input', 'output', 'cached', 'written']) {
           if (reply.usage[k] === undefined) continue;

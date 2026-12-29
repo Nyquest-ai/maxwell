@@ -322,6 +322,24 @@ class Host {
       this.push('usage', summarize(this.db, this.meters));
     } finally { this.polling = false; }
   }
+  // The context meter for API assistants (0.98). With the model's window known, the
+  // numbers go with the reply. Otherwise the provider's model list is read once per run
+  // (no conversation is sent) and the finished turn gets its meter when it arrives.
+  apiContext(id, model, response, uuid) {
+    const mw = require('./model-windows.cjs');
+    const now = () => mw.contextFor(this.db, id, model, response) || (response.model && mw.contextFor(this.db, id, response.model, response));
+    const found = now();
+    if (found) { response.context = found; return; }
+    if (id === 'local' || this.windowLookups?.has(id) || typeof this.api?.checkApi !== 'function') return;
+    (this.windowLookups ||= new Set()).add(id);
+    const revision = this.db.configs[id]?.revision, at = this.db.threads.find(t => t.uuid === uuid)?.pending?.at;
+    Promise.resolve().then(() => this.api.checkApi(this.options(id))).then(listed => {
+      if (this.db.configs[id]?.revision !== revision || !mw.remember(this.db, id, listed?.windows)) return;
+      const context = now(), turn = context && this.db.threads.find(t => t.uuid === uuid)?.turns.find(t => t.id === id && t.at === at);
+      if (turn && !turn.context) { turn.context = context; this.push('refresh', { uuid }); }
+      this.save();
+    }).catch(() => {});
+  }
   quota(id, quota) {
     if (!quota) return;
     const windows = Array.isArray(quota) ? quota : Object.entries(quota).map(([key,v]) => ({
@@ -353,10 +371,11 @@ class Host {
         check(entries.length, 'No models reported. Check sign-in or enter a model ID.');
         this.catalogs[id] = entries;
       } else {
-        const {models} = await this.api.checkApi(this.options(id));
+        const {models, windows} = await this.api.checkApi(this.options(id));
         check(previous === this.db.configs[id].revision, 'Connection changed. Refresh models again.');
         check(models.length,'The server returned an empty model list.');
         this.models[id] = models;
+        if (require('./model-windows.cjs').remember(this.db, id, windows)) this.save();
       }
       return this.choices(id);
     };
@@ -511,6 +530,11 @@ class Host {
     }
     if(chat.worktree)report.branch=chat.worktree.branch;
     report.tokens=estimateTokens(report.prompt);
+    // Estimated cost before sending (0.98): what is sent, for pay-per-token API chats with a known price.
+    if(costs.BILLED.has(chat.id)&&!contextOnly){
+      const price=costs.priceFor(this.config(chat.id)?.model,costs.settings(this.db.prefs).prices);
+      if(price)report.cost={model:price.key,input:report.tokens*price.rates[0]/1e6,outputRate:price.rates[2]};
+    }
     return { ...report, tool, signature: keyFor(chat, report, this.config(chat.id), tool) };
   }
   // The access level a chat's assistant gets, for any chat.
@@ -686,6 +710,13 @@ class Host {
             approve:r=>this.extensions.approveMemory(r,controller.signal,{uuid,id,request:token.request})});
           toolbox=toolbox?{...mergeToolboxes(toolbox,mem),maxCalls:Math.max(toolbox.maxCalls||0,mem.maxCalls),maxRounds:Math.max(toolbox.maxRounds||0,mem.maxRounds)}:mem;
         }
+        // Other chats (0.98): look up chats in this project and ask to read one. Same assistants as memory.
+        // Offered only when the project has another chat to find.
+        if(!contextOnly&&!review&&!tool&&this.db.prefs.chatTools!==false&&chat.folder&&(bridgeable||['openai','anthropic','xai'].includes(id))&&require('./chat-tools.cjs').candidates(this.db,chat).length){
+          const others=require('./chat-tools.cjs').createChatToolbox({db:this.db,chat,labels,history,onStatus:request.onStatus,signal:controller.signal,
+            approve:r=>this.extensions.approveChat(r,controller.signal,{uuid,id,request:token.request})});
+          toolbox=toolbox?{...mergeToolboxes(toolbox,others),maxCalls:Math.max(toolbox.maxCalls||0,others.maxCalls),maxRounds:Math.max(toolbox.maxRounds||0,others.maxRounds)}:others;
+        }
         // Knowledge folders (0.97): search the project's reference files on this PC. Same assistants as memory.
         const knowledgeDir=!contextOnly&&!review&&!tool&&(bridgeable||['openai','anthropic','xai'].includes(id))&&require('./knowledge.cjs').folderFor(this.db,chat);
         if(knowledgeDir){
@@ -722,6 +753,8 @@ class Host {
       if(response.image){ response.asset=studio.saveImage(this,response.image,token.request); delete response.image; }
       this.quota(id, response.quota);
       if (agent) this.sessions[id] = true;
+      // The context meter for API assistants (0.98): the last call against the model's window.
+      else if (!response.context && response.usage) this.apiContext(id, request.model || this.db.configs[id]?.model || '', response, uuid);
     } catch (e) {
       failureError = e;
       this.quota(id, e?.quota);
@@ -1397,7 +1430,9 @@ class Host {
             this.quota(id, windows);
           } else if (op === 'check') {
             check(Object.hasOwn(defaults,id));
-            this.models[id] = (await this.api.checkApi(this.options(id))).models;
+            const listed = await this.api.checkApi(this.options(id));
+            this.models[id] = listed.models;
+            require('./model-windows.cjs').remember(this.db, id, listed.windows);
           } else if (op === 'export') {
             return this.dialog.exportFile(markdown(chat));
           } else if (op === 'pick') {
@@ -1590,6 +1625,7 @@ class Host {
             if(typeof data.pdfDocuments==='boolean')db.prefs.pdfDocuments=data.pdfDocuments;
             if(typeof data.assistantBrowser==='boolean')db.prefs.assistantBrowser=data.assistantBrowser;
             if(typeof data.memoryTools==='boolean')db.prefs.memoryTools=data.memoryTools;
+            if(typeof data.chatTools==='boolean')db.prefs.chatTools=data.chatTools;
             if(typeof data.spellcheck==='boolean')db.prefs.spellcheck=data.spellcheck;
             if(['windows','moonshine'].includes(data.voiceEngine))db.prefs.voiceEngine=data.voiceEngine;
             if(data.ocrLanguage!==undefined){

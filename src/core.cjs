@@ -260,6 +260,7 @@ function restore(db) {
   // Fingerprints of the MAXWELL.md text the user approved or kept off (0.80).
   for (const k of ['sharedApproved', 'sharedDeclined']) if (db[k] !== undefined && !/^[a-f0-9]{64}$/.test(db[k])) delete db[k];
   require('./knowledge.cjs').restore(db);
+  require('./model-windows.cjs').restore(db);
   if (db.projectMemory !== undefined) {
     if (!db.projectMemory || typeof db.projectMemory !== 'object' || Array.isArray(db.projectMemory)) delete db.projectMemory;
     else for (const [key, m] of Object.entries(db.projectMemory)) if (!/^[a-f0-9]{64}$/.test(key) || typeof m?.text !== 'string' || m.text.length > 6000) delete db.projectMemory[key];
@@ -270,7 +271,7 @@ function restore(db) {
   if (db.prefs.lastVersion !== undefined && !/^\d+\.\d+\.\d+$/.test(db.prefs.lastVersion)) delete db.prefs.lastVersion;
   // The desktop (0.89, 0.90). 0.89's opt-in trayMode gave way to closing to the tray by default.
   delete db.prefs.trayMode;
-  for (const key of ['closeToTray', 'startWithWindows', 'quickKey', 'quickEntry', 'trayTipShown', 'assistantBrowser', 'memoryTools']) if (db.prefs[key] !== undefined && typeof db.prefs[key] !== 'boolean') delete db.prefs[key];
+  for (const key of ['closeToTray', 'startWithWindows', 'quickKey', 'quickEntry', 'trayTipShown', 'assistantBrowser', 'memoryTools', 'chatTools']) if (db.prefs[key] !== undefined && typeof db.prefs[key] !== 'boolean') delete db.prefs[key];
   if (db.prefs.zoom !== undefined && !(Number.isFinite(db.prefs.zoom) && db.prefs.zoom >= 0.5 && db.prefs.zoom <= 2)) delete db.prefs.zoom;
   if (db.prefs.swarm !== undefined) { try { db.prefs.swarm = checkSwarmPrefs(db.prefs.swarm); } catch { delete db.prefs.swarm; } }
   for (const c of db.threads) {

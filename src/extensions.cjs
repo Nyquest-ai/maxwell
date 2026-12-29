@@ -381,6 +381,33 @@ class Extensions {
       this.host.push('extensionReview',this.chat.uuid===uuid?{...review}:{uuid,request});
     });
   }
+  // Other chats (0.98): an assistant asks to read another chat in this project; nothing is shared unless the user allows it.
+  approveChat({title,provider,turns,reason},signal,{uuid,id,request}) {
+    check(!this.pendingByChat.has(uuid),'Another tool needs review in this chat.');
+    signal.throwIfAborted();
+    const ticket=randomUUID();
+    const expiresAt=Date.now()+180000;
+    const details=['Chat: '+title,'With: '+provider+' · '+turns+' turn'+(turns===1?'':'s'),'Shared: its summary and latest turns, up to 24,000 characters, for this reply only',...(reason?['Reason: '+reason]:[])].join('\n');
+    const review={uuid,request,ticket,expiresAt,kind:'chat',title,provider:labels[id],server:'Maxwell chats',tool:'Read “'+title+'”',details};
+    return new Promise((resolve,reject)=>{
+      const finish=ok=>{
+        if(this.pendingByChat.get(uuid)?.review.ticket!==ticket)return;
+        this.pendingByChat.delete(uuid);
+        this.host.remote?.settle(ticket,ok===true);
+        signal.removeEventListener('abort',abort);
+        clearTimeout(timer);
+        this.host.push('extensionClosed',{uuid,request,ticket});
+        if(signal.aborted)reject(new DOMException('Stopped.','AbortError'));
+        else resolve(ok===true);
+      };
+      const abort=()=>finish(false);
+      const timer=setTimeout(abort,180000);
+      this.pendingByChat.set(uuid,{review,finish});
+      signal.addEventListener('abort',abort,{once:true});
+      this.host.remote?.offer(review,finish,this.host.db?.threads?.find(t=>t.uuid===uuid)?.title);
+      this.host.push('extensionReview',this.chat.uuid===uuid?{...review}:{uuid,request});
+    });
+  }
   approveCommand({cwd,command,reason},signal,{uuid,id,request}) {
     check(!this.pendingByChat.has(uuid),'Another tool needs review in this chat.');
     signal.throwIfAborted();

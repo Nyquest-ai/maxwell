@@ -81,6 +81,7 @@ const extra = {
   '0.95.1': 'Updates no longer show a terminal window. ',
   '0.96.0': 'The Board and a daily digest on Telegram, nothing lost in a crash, and a locked-down Maxwell.exe. ',
   '0.97.0': 'Add any ACP coding agent, Knowledge folders your assistants search and cite, and MCP tool pages. ',
+  '0.98.0': 'Assistants can ask to read your other chats, the cost before you send, and a context meter for API chats. ',
   '0.79.0': 'The Maxwell folder, with shared context for every assistant. ',
   '0.78.0': 'Updates come from the current Maxwell repository. ',
   '0.77.0': 'Codex can edit projects again on Windows, and Easy Swarm checks itself. ',

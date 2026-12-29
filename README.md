@@ -17,7 +17,7 @@
 
 ![Maxwell: the home screen, with conversations on the left and assistants on the right](docs/screenshots/home.png)
 
-Maxwell 0.97.0 is a local Windows x64 app, free and open source under the Apache License 2.0. It uses the assistants you already have: the coding CLIs installed on your PC, API keys you add, and the websites you sign in to. Your chats stay on your PC in a profile encrypted by Windows. Each release is built and published from this repository by GitHub Actions; releases are not code-signed yet (see the [code signing policy](#code-signing-policy)).
+Maxwell 0.98.0 is a local Windows x64 app, free and open source under the Apache License 2.0. It uses the assistants you already have: the coding CLIs installed on your PC, API keys you add, and the websites you sign in to. Your chats stay on your PC in a profile encrypted by Windows. Each release is built and published from this repository by GitHub Actions; releases are not code-signed yet (see the [code signing policy](#code-signing-policy)).
 
 > **Now simply Maxwell.** Gambit became Nyquest Maxwell in 0.48.0 and is Maxwell from 0.63.0. Same app: updating keeps your chats, settings, projects and shortcuts. See [Coming from Gambit or Nyquest Maxwell](#coming-from-gambit-or-nyquest-maxwell).
 
@@ -58,6 +58,7 @@ No project is needed, and Maxwell remembers your team. See [Projects and swarms]
 - **[Plugins & MCP](EXTENSIONS.md)**: connect MCP servers once and share their tools with every assistant, or start from seven starter servers such as Files, Git and GitHub. You review each tool call. A tool with its own page (MCP Apps) opens it in a sandboxed window.
 - **ACP agents**: add up to three more coding agents that speak the Agent Client Protocol, from the ACP Registry or a program you have, in **Connections → Add an ACP agent**. They run with the chat's access and Maxwell's approval cards, like OpenCode.
 - **Knowledge folders**: pick a folder of reference files for a project, and Codex, Claude Code and the API assistants search it on your PC and cite file and lines.
+- **Your other chats, on request**: an assistant can ask to read another chat in the same project; nothing of it is sent until you allow it on a card.
 - **Tool library** (**Ctrl + J**): over 400 tools, commands and shortcuts across all assistants, filtered by assistant and category.
 - **[Browser](WEB-TOOLS.md)**: Google, ChatGPT, Claude and other sites in tabs, each in its own private session.
 - **[Create](Google-Media.md)**: make images, video and music with Google's models from a chat.
