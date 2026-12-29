@@ -1022,7 +1022,9 @@ test('extra folders are picked in a dialog, go to coding assistants with each me
   assert.deepEqual((await preview('Deploy')).folders, [extra]);
   await send('Deploy');
   assert.deepEqual(calls.at(-1).folders, [extra]);
-  assert.deepEqual((await cmd('chatFolderRemove', { uuid, folder: extra.toUpperCase() })).chat.folders, undefined);
+  // Windows and macOS folders ignore case; on Linux the upper-case path is another folder (0.100).
+  if (!require('../src/platform.cjs').caseless()) assert.deepEqual((await cmd('chatFolderRemove', { uuid, folder: extra.toUpperCase() })).chat.folders, [extra]);
+  assert.deepEqual((await cmd('chatFolderRemove', { uuid, folder: require('../src/platform.cjs').caseless() ? extra.toUpperCase() : extra })).chat.folders, undefined);
   assert.equal((await preview('Again')).folders, undefined);
   await send('Again');
   assert.equal(calls.at(-1).folders, undefined);

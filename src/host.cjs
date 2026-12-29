@@ -11,6 +11,9 @@ const { parseChats } = require('./import.cjs');
 const colabUsage = require('./colab-usage.cjs');
 const agentOptions = require('./agent-options.cjs');
 const extraFolders = require('./folders.cjs');
+// Paths match regardless of case on Windows and macOS only (0.100).
+const platform = require('./platform.cjs');
+const foldCase = text => (platform.caseless() ? String(text).toLowerCase() : String(text));
 const costs = require('./costs.cjs');
 const crashLog = require('./crash-log.cjs');
 const liveChecks = require('./live-checks.cjs');
@@ -462,8 +465,8 @@ class Host {
     // PDFs sent as documents (0.55): OpenAI and Claude read the file itself, so its extracted text stays out.
     const documents=this.pdfDocuments(chat,tool,contextOnly);
     if(documents.length){
-      const sent=new Set(documents.map(d=>d.path.toLowerCase()));
-      projected.chat={...projected.chat,files:projected.chat.files.map(f=>f.sourcePath&&sent.has(path.resolve(f.sourcePath).toLowerCase())?{...f,text:'(Sent with this message as the PDF document itself.)'}:f)};
+      const sent=new Set(documents.map(d=>foldCase(d.path)));
+      projected.chat={...projected.chat,files:projected.chat.files.map(f=>f.sourcePath&&sent.has(foldCase(path.resolve(f.sourcePath)))?{...f,text:'(Sent with this message as the PDF document itself.)'}:f)};
     }
     const report = packet(projected.chat, field(input, 32000), capFor(this.db.prefs, chat.id));
     report.contextOnly=contextOnly;
@@ -1376,7 +1379,7 @@ class Host {
       check(data.file === undefined || (typeof data.file === 'string' && data.file.length <= 1024), 'Invalid file.');
       check(data.hunk === undefined || (Number.isInteger(data.hunk) && data.file !== undefined), 'Invalid change.');
       // Never write while an agent or a team could still be editing this folder.
-      const same = folder => !!folder && path.resolve(folder).toLowerCase() === path.resolve(cp.folder).toLowerCase();
+      const same = folder => !!folder && platform.folderKey(folder) === platform.folderKey(cp.folder);
       const busy = this.exclusive || same(this.swarming?.folder) || [...this.jobs.values()].some(j => same(j.folder));
       check(!busy, 'Wait for the running reply in this folder to finish before undoing changes.');
       if (op === 'checkpointCommit') {
@@ -1729,7 +1732,7 @@ class Host {
           case 'chatFolderRemove':
             check(data?.uuid===chat.uuid&&typeof data.folder==='string','Choose a folder to remove.');
             // Folders deleted from disk since they were added drop out here too.
-            extraFolders.save(chat,(chat.folders||[]).filter(d=>d.toLowerCase()!==data.folder.toLowerCase()&&!extraFolders.refusal(d)));
+            extraFolders.save(chat,(chat.folders||[]).filter(d=>foldCase(d)!==foldCase(data.folder)&&!extraFolders.refusal(d)));
             break;
           case 'agentOptions':
             check(agents.includes(chat.id)&&data?.uuid===chat.uuid,'Choose a coding assistant chat first.');
@@ -1759,7 +1762,7 @@ class Host {
           case 'attach':
             for (const { name, text: source, sourcePath } of staged.items) {
               // The same file picked again with @ is already attached.
-              if (staged.mention && chat.files.some(f => f.sourcePath && f.sourcePath.toLowerCase() === sourcePath.toLowerCase())) continue;
+              if (staged.mention && chat.files.some(f => f.sourcePath && foldCase(f.sourcePath) === foldCase(sourcePath))) continue;
               check(source.length + chat.files.reduce((n,f) => n + f.text.length, 0) <= 40000 && chat.files.length < 12,
                 'Attach up to 12 text snapshots totaling 40,000 characters.');
               chat.files.push({ name, text: source, sourcePath, uuid: randomUUID(), at: Date.now() });

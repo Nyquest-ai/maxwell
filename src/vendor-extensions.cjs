@@ -235,9 +235,11 @@ async function claudeServers(result,cwd,home,config) {
   let disabled = [];
   try {
     const profile = await metadata(config || home,'.claude.json');
-    const key = path.resolve(cwd).replaceAll('\\','/').toLowerCase();
+    // Claude Code's project keys; case matters only where the file system's does (0.100).
+    const fold = text => (require('./platform.cjs').caseless() ? text.toLowerCase() : text);
+    const key = fold(path.resolve(cwd).replaceAll('\\','/'));
     const project = Object.entries(profile.projects || {}).find(([name]) =>
-      name.replaceAll('\\','/').toLowerCase() === key)?.[1];
+      fold(name.replaceAll('\\','/')) === key)?.[1];
     if (Array.isArray(project?.disabledMcpServers)) disabled = project.disabledMcpServers;
     configured(result,profile,'user',disabled);
     configured(result,project,'local',disabled);

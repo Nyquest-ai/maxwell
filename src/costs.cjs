@@ -145,7 +145,7 @@ function projects(db) {
     if (!chat.folder) continue;
     const { total, priced } = chatCost(chat, db.prefs);
     if (!priced) continue;
-    const key = chat.folder.toLowerCase();
+    const key = require('./platform.cjs').caseless() ? chat.folder.toLowerCase() : chat.folder;
     const entry = totals.get(key) || { folder: chat.folder, total: 0, chats: 0 };
     entry.total += total;
     entry.chats++;
