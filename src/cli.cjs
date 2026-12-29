@@ -250,7 +250,7 @@ async function loginStatus({ id, cwd }) {
 }
 
 // Each CLI's own sign-in command. Windows opens it in a console window (below); Linux
-// and macOS run it in Maxwell's terminal (native.cjs, 0.100).
+// and macOS run it in Maxwell's terminal (native.cjs, 1.0).
 const LOGIN_ARGS = Object.freeze({ codex: ['login'], claude: ['auth', 'login'], antigravity: ['login'], grok: ['login', '--oauth'], opencode: ['auth', 'login'] });
 // A user-invoked sign-in needs an interactive console. The one fixed command
 // receives the native executable and directory only as environment values.

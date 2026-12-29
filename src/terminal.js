@@ -8,7 +8,7 @@
   let active;
   window.relay.onTerminal(event => active?.receive(event));
 
-  // Sign-in on Linux and macOS (0.100): the CLI's own login command in this terminal.
+  // Sign-in on Linux and macOS (1.0): the CLI's own login command in this terminal.
   // done runs when the window closes, so Connections can check the sign-in.
   window.openSignIn = (id, done) => window.openTerminal(id, undefined, '', { login: true, done });
   window.openTerminal = async (id, tool, extension='', { login = false, done } = {}) => {

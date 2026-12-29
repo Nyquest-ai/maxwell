@@ -11,7 +11,7 @@ const { parseChats } = require('./import.cjs');
 const colabUsage = require('./colab-usage.cjs');
 const agentOptions = require('./agent-options.cjs');
 const extraFolders = require('./folders.cjs');
-// Paths match regardless of case on Windows and macOS only (0.100).
+// Paths match regardless of case on Windows and macOS only (1.0).
 const platform = require('./platform.cjs');
 const foldCase = text => (platform.caseless() ? String(text).toLowerCase() : String(text));
 const costs = require('./costs.cjs');

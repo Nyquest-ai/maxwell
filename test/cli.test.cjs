@@ -1006,7 +1006,7 @@ test('Claude: the context meter is the last top-level message against the model\
   assert.deepEqual(reply.context, { used: 237918, size: 1000000 });
 });
 
-test('the sign-in commands are the same on every system (0.100)', () => {
+test('the sign-in commands are the same on every system (1.0)', () => {
   const { LOGIN_ARGS } = require('../src/cli.cjs');
   assert.deepEqual(Object.keys(LOGIN_ARGS).sort(), ['antigravity', 'claude', 'codex', 'grok', 'opencode']);
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/cli.cjs'), 'utf8');

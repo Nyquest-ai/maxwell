@@ -1,6 +1,6 @@
 # Maxwell on Linux
 
-Maxwell runs on 64-bit Linux (x64) from 0.100. It is the same app as on Windows: the same chats, assistants, tools and tests. This page covers what is different on Linux. Everything else is in the [user guide](docs/GUIDE.md).
+Maxwell runs on 64-bit Linux (x64) from 1.0. It is the same app as on Windows: the same chats, assistants, tools and tests. This page covers what is different on Linux. Everything else is in the [user guide](docs/GUIDE.md).
 
 ## Install
 

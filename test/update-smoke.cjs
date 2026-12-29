@@ -1,7 +1,7 @@
 'use strict';
 // Desktop exercise for Settings → Updates with a folder source, then the
 // one-click Update pill in the top bar (0.92; before, a notice), with the version under the name. The installer launch and the quit
-// are replaced, so nothing is installed and this window stays open. On Linux (0.100) the
+// are replaced, so nothing is installed and this window stays open. On Linux (1.0) the
 // folder holds the .deb, and the pill saves the checked package in Downloads instead.
 const { app, safeStorage, dialog, shell } = require('electron');
 const path = require('node:path');

@@ -57,7 +57,7 @@ function attachNative(win, host, electron = require('electron'), load = loadPty)
   }
   async function start(data) {
     const shell = data.id === 'powershell';
-    // Sign-in (0.100, Linux and macOS): the CLI's own fixed login command, in the work folder.
+    // Sign-in (1.0, Linux and macOS): the CLI's own fixed login command, in the work folder.
     const login = data.login === true && !shell;
     if (session || host.active || host.lock) return { error: 'Finish the current task first.' };
     const { id } = data;

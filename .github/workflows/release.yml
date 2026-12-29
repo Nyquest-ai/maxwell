@@ -1,7 +1,7 @@
 name: Release
 
 # Builds, tests and publishes a Maxwell release from a pushed v* tag (0.70.0): the
-# Windows Setup and, since 0.100, the Linux .deb and .tar.gz from a second job.
+# Windows Setup and, since 1.0, the Linux .deb and .tar.gz from a second job.
 # Run it by hand (Actions → Release → Run workflow) for a dry run that builds
 # and uploads the installer as a workflow artifact without publishing.
 #
@@ -215,7 +215,7 @@ jobs:
           if-no-files-found: error
 
   linux:
-    # The Linux .deb and .tar.gz (0.100), from the same tests as Windows: npm run verify
+    # The Linux .deb and .tar.gz (1.0), from the same tests as Windows: npm run verify
     # on a virtual display with an unlocked GNOME keyring, then the tested build packaged.
     runs-on: ubuntu-24.04
     timeout-minutes: 120

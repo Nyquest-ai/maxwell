@@ -15,7 +15,7 @@ const path = require('node:path');
 const MAX = 8;
 
 function check(ok, message) { if (!ok) throw Error(message); }
-// Paths compare as the system does (0.100): ignoring case on Windows and macOS only.
+// Paths compare as the system does (1.0): ignoring case on Windows and macOS only.
 const platform = require('./platform.cjs');
 const key = dir => platform.folderKey(dir);
 const under = (parent, child) => platform.within(parent, child);

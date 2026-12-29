@@ -313,7 +313,7 @@ test('the real engine process transcribes speech in 100 ms blocks', { skip: samp
   assert.equal(messages.at(-1).type, 'end');
 });
 
-test('off Windows, voice input is always Moonshine, whatever the saved choice (0.100)', () => {
+test('off Windows, voice input is always Moonshine, whatever the saved choice (1.0)', () => {
   let made = 0;
   const moonshine = { start: () => ({ listening: true }), stop: () => ({ listening: false }), active: () => false, close() {} };
   const windows = { start() { throw Error('Windows dictation must not start'); }, stop() {}, active: () => false, close() {} };

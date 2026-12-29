@@ -62,7 +62,7 @@ async function locate(folder, profileDir) {
       if (!prefix.startsWith('..')) return { kind: 'git', gitDir: path.resolve(dir), root, prefix };
     }
   } catch {}
-  // Windows and macOS folders match regardless of case; Linux folders do not (0.100).
+  // Windows and macOS folders match regardless of case; Linux folders do not (1.0).
   const id = crypto.createHash('sha256').update(require('./platform.cjs').caseless() ? folder.toLowerCase() : folder).digest('hex').slice(0, 24);
   const gitDir = path.join(profileDir, 'checkpoints', id + '.git');
   if (!fs.existsSync(path.join(gitDir, 'HEAD'))) {

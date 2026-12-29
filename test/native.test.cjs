@@ -258,7 +258,7 @@ test('on Linux and macOS the terminal opens the login shell, or bash, never an u
   assert.equal(plainShell({ platform: 'win32', env: { SystemRoot: 'C:\\Windows' } }).path, 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
 });
 
-// Sign-in on Linux and macOS (0.100): the CLI's own fixed login command, in the work folder,
+// Sign-in on Linux and macOS (1.0): the CLI's own fixed login command, in the work folder,
 // with no saved model or effort and nothing from the request.
 test('sign-in runs only the CLI\'s fixed login command in the work folder', async () => {
   const { LOGIN_ARGS } = require('../src/cli.cjs');

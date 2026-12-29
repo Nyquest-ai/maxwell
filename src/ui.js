@@ -979,7 +979,7 @@ async function dispatchChat(op,data){
 function setup(id=state.chat.id) {
   browseId=id;
   const c=state.connections[id], cfg=state.configs[id], agent=agents.includes(id);
-  // Linux and macOS (0.100): no WinGet; sign-in runs in Maxwell's terminal.
+  // Linux and macOS (1.0): no WinGet; sign-in runs in Maxwell's terminal.
   const unix=!!window.relay?.system&&window.relay.system!=='win32';
   const options=all.filter(i=>added(i)||i===id).map(i=>btn('setup','',logo(i,19)+metalabel(i),id===i?'selected':'','',i)).join('')+btn('acpAdd','plus','Add an ACP agent','','Add a coding agent that speaks the Agent Client Protocol');
   const slot=isAcp(id);

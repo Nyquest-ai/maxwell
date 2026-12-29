@@ -56,7 +56,7 @@ function trayTooltip(chats) {
 }
 // The right-click menu as plain data: { label, chat | action, … }. Menu labels treat
 // & as a mnemonic, so it is doubled in chat titles.
-// loginItem (0.100): Electron starts apps at sign-in on Windows only here; Linux has no such setting.
+// loginItem (1.0): Electron starts apps at sign-in on Windows only here; Linux has no such setting.
 const LOGIN_ITEM = process.platform === 'win32';
 function trayMenu(chats, { quickKey = true, quickEntry = true, startWithWindows = false, closeToTray = true, packaged = false, loginItem = true } = {}) {
   const label = t => t.title.replace(/&/g, '&&');

@@ -117,7 +117,7 @@ app.whenReady().then(async () => {
   assert.ok(await run("document.querySelector('.nt-actions').hidden && !document.querySelector('.nt-handoff').hidden"));
   await run("document.querySelector('.nt-close').click()");
   await until("!document.querySelector('dialog.native-terminal')");
-  // Sign-in (0.100, how Linux and macOS sign in): only the CLI's fixed login command, no
+  // Sign-in (1.0, how Linux and macOS sign in): only the CLI's fixed login command, no
   // handoff or chat controls, and Connections hears when the window closes.
   cliArgs = ['login'];
   await run("window.__signedIn = 0; window.openSignIn('codex', () => { window.__signedIn++; })");

@@ -2,7 +2,7 @@
 // Write dist/release/Maxwell-Setup-<version>-x64.exe.sha256 for the compiled
 // (and, once signing is on, signed) installer, in the "<hash>  <name>" form
 // publish-release.cjs and Maxwell's updater check (0.70.0). With --linux, the
-// same for the .deb and .tar.gz from tools/build-linux.cjs --package (0.100).
+// same for the .deb and .tar.gz from tools/build-linux.cjs --package (1.0).
 //
 //   node tools/release-checksum.cjs [version] [--linux]
 const crypto = require('node:crypto');

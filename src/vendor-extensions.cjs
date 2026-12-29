@@ -235,7 +235,7 @@ async function claudeServers(result,cwd,home,config) {
   let disabled = [];
   try {
     const profile = await metadata(config || home,'.claude.json');
-    // Claude Code's project keys; case matters only where the file system's does (0.100).
+    // Claude Code's project keys; case matters only where the file system's does (1.0).
     const fold = text => (require('./platform.cjs').caseless() ? text.toLowerCase() : text);
     const key = fold(path.resolve(cwd).replaceAll('\\','/'));
     const project = Object.entries(profile.projects || {}).find(([name]) =>

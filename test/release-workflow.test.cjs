@@ -93,7 +93,7 @@ test('every action in every workflow is pinned to a full commit, and the release
   assert.ok(yml.includes("$v -notmatch "), "the Version step checks the version format");
 });
 
-test('the Linux job (0.100) runs the full verify, then packages that build, and publishing waits for both systems', () => {
+test('the Linux job (1.0) runs the full verify, then packages that build, and publishing waits for both systems', () => {
   const linux = yml.slice(yml.indexOf('\n  linux:'), yml.indexOf('\n  publish:'));
   const publish = yml.slice(yml.indexOf('\n  publish:'));
   assert.match(linux, /runs-on: ubuntu-24\.04/);
@@ -112,7 +112,7 @@ test('the Linux job (0.100) runs the full verify, then packages that build, and 
   for (const key of ['CODEX', 'CLAUDE', 'AGY', 'GROK', 'OPENCODE']) assert.ok(linux.includes(key + ':'), key);
 });
 
-test('the Linux checksum files end with a plain newline and name the package the updater looks for (0.100)', () => {
+test('the Linux checksum files end with a plain newline and name the package the updater looks for (1.0)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maxwell-sum-'));
   const names = require('../tools/release-names.cjs').linuxNames('9.9.9');
   const updater = require('../src/updater.cjs');

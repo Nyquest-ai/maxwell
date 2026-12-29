@@ -4,7 +4,7 @@
 // changed app.asar, still runs as Node for the tool bridge and the PDF reader, and
 // ignores NODE_OPTIONS and --inspect. Each "ignored" check first shows that plain Node
 // does honour the same input, so a pass means the fuse did the work.
-// On Linux (0.100) it checks dist/Maxwell/maxwell from tools/build-linux.cjs. Electron has
+// On Linux (1.0) it checks dist/Maxwell/maxwell from tools/build-linux.cjs. Electron has
 // no ASAR integrity there, so instead of the changed app.asar it checks that an app folder
 // put in place of app.asar is refused (the only-app.asar fuse).
 // Run after npm run build (Windows) or node tools/build-linux.cjs (Linux): node tools/fuse-check.cjs

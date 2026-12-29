@@ -11,7 +11,7 @@ const path = require('node:path');
 const { probe, convert } = require('../src/media-reader.cjs');
 
 const exe = path.join(__dirname, '../dist/tools/gambit-media/ffmpeg' + (process.platform === 'win32' ? '.exe' : ''));
-// The reviewed FFmpeg 9.0.2 for this system (Windows; Linux from 0.100).
+// The reviewed FFmpeg 9.0.2 for this system (Windows; Linux from 1.0).
 const DIGEST = { win32: '3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec', linux: '0d709a0bed1a43f24cd2c420878c63afea4580671b6949ad19ed124572f3bc3d' }[process.platform];
 const windows = { skip: !DIGEST || !existsSync(exe) ? 'Optional converter not staged' : false };
 const empty = { duration: 0, chapters: [], detail: '' };

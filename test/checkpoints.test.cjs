@@ -233,7 +233,7 @@ test('a folder without git cannot be committed', async t => {
   await assert.rejects(checkpoints.commit(saved, { message: 'x' }), /not a git repository/);
 });
 
-// Linux (0.100): Project and project are two folders, so each keeps its own snapshots.
+// Linux (1.0): Project and project are two folders, so each keeps its own snapshots.
 test('on a case-sensitive system, folders that differ only in case have separate snapshot stores', { skip: require('../src/platform.cjs').caseless() && 'Windows and macOS folders ignore case' }, async t => {
   const root = temp(t, 'case'), profile = temp(t, 'case-profile');
   fs.mkdirSync(path.join(root, 'Project'));

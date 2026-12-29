@@ -139,7 +139,7 @@ async function smoke() {
     assert.equal(host.db.prefs.voiceEngine, 'moonshine');
     console.log('PASS · Settings shows the voice engine and model, and saves the choice');
   } else {
-    // Linux and macOS (0.100): Windows dictation is not offered.
+    // Linux and macOS (1.0): Windows dictation is not offered.
     assert.deepEqual(await run('[...document.querySelectorAll("#voiceEngine option")].map(o=>o.value)'), ['moonshine']);
     assert.equal(await run('!!document.querySelector("#startWithWindows")?.closest("label")?.hidden'), true, 'no Start with Windows');
     console.log('PASS · Settings offers Moonshine only and the model note, with no Start with Windows');

@@ -1,7 +1,7 @@
 'use strict';
 // Publish dist/release/Maxwell-Setup-<version>-x64.exe and its .sha256 file as
 // the GitHub Release for tag v<version>. Push the tag first. The Linux .deb and
-// .tar.gz (0.100) go up too when they are in dist/release, each with its .sha256.
+// .tar.gz (1.0) go up too when they are in dist/release, each with its .sha256.
 //
 //   node tools/publish-release.cjs [version]
 //
