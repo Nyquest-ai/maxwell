@@ -1,6 +1,7 @@
 'use strict';
 // Publish dist/release/Maxwell-Setup-<version>-x64.exe and its .sha256 file as
-// the GitHub Release for tag v<version>. Push the tag first.
+// the GitHub Release for tag v<version>. Push the tag first. The Linux .deb and
+// .tar.gz (0.100) go up too when they are in dist/release, each with its .sha256.
 //
 //   node tools/publish-release.cjs [version]
 //
@@ -29,10 +30,21 @@ const sum = setup + '.sha256';
 const notes = names.notesFile(root, version);
 for (const file of [setup, sum, notes]) if (!fs.existsSync(file)) throw Error('Missing ' + path.relative(root, file));
 
-// The checksum file must describe the installer being uploaded.
-const expected = /^([0-9a-f]{64})\s+(\S+)/i.exec(fs.readFileSync(sum, 'utf8').trim());
-const actual = crypto.createHash('sha256').update(fs.readFileSync(setup)).digest('hex');
-if (!expected || expected[1].toLowerCase() !== actual || expected[2] !== path.basename(setup)) throw Error('The .sha256 file does not match the installer.');
+// Each checksum file must describe the file being uploaded.
+function checked(file) {
+  const expected = /^([0-9a-f]{64})\s+(\S+)/i.exec(fs.readFileSync(file + '.sha256', 'utf8').trim());
+  const hash = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  if (!expected || expected[1].toLowerCase() !== hash || expected[2] !== path.basename(file)) throw Error('The .sha256 file does not match ' + path.basename(file) + '.');
+  return hash;
+}
+const actual = checked(setup);
+// Linux packages: both or neither.
+const linux = names.linuxNames(version).map(name => path.join(dir, name)).filter(file => fs.existsSync(file));
+if (linux.length === 1) throw Error('Only ' + path.basename(linux[0]) + ' is in dist/release. Build both Linux packages.');
+const linuxHashes = new Map(linux.map(file => {
+  if (!fs.existsSync(file + '.sha256')) throw Error('Missing ' + path.relative(root, file + '.sha256') + '. Run node tools/release-checksum.cjs --linux.');
+  return [path.basename(file), checked(file)];
+}));
 // The tag on GitHub must be this commit, and this copy must be up to date.
 require('./release-guard.cjs').check(version, { stage: 'publish' });
 
@@ -59,11 +71,15 @@ function token() {
   } else console.log('Release', tag, 'already exists');
   // Never mix installers: a Setup already published, for example by the other PC
   // or the release workflow, must be this exact file.
-  const published = release.assets?.find(a => a.name === path.basename(setup));
-  if (published && (published.size !== fs.statSync(setup).size || (published.digest && published.digest !== 'sha256:' + actual)))
-    throw Error(path.basename(setup) + ' is already published as a different build. Delete that release first or publish a new version.');
+  for (const [file, hash] of [[setup, actual], ...linux.map(f => [f, linuxHashes.get(path.basename(f))])]) {
+    const published = release.assets?.find(a => a.name === path.basename(file));
+    if (published && (published.size !== fs.statSync(file).size || (published.digest && published.digest !== 'sha256:' + hash)))
+      throw Error(path.basename(file) + ' is already published as a different build. Delete that release first or publish a new version.');
+  }
   const uploads = [[path.basename(setup), () => fs.readFileSync(setup)], [path.basename(sum), () => fs.readFileSync(sum)],
-    ...legacies.flatMap(legacy => [[legacy, () => fs.readFileSync(setup)], [legacy + '.sha256', () => Buffer.from(actual + '  ' + legacy + '\n')]])];
+    ...legacies.flatMap(legacy => [[legacy, () => fs.readFileSync(setup)], [legacy + '.sha256', () => Buffer.from(actual + '  ' + legacy + '\n')]]),
+    ...linux.flatMap(file => [[path.basename(file), () => fs.readFileSync(file)], [path.basename(file) + '.sha256', () => fs.readFileSync(file + '.sha256')]])];
+  if (!linux.length) console.log('No Linux packages in dist/release; publishing the Windows files only.');
   for (const [name, body] of uploads) {
     if (release.assets?.some(a => a.name === name)) { console.log('Already attached', name); continue; }
     const url = release.upload_url.replace(/\{.*$/, '') + '?name=' + encodeURIComponent(name);

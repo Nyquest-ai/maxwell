@@ -1005,3 +1005,12 @@ test('Claude: the context meter is the last top-level message against the model\
   const reply = await runCli({ id: 'claude', cwd, prompt });
   assert.deepEqual(reply.context, { used: 237918, size: 1000000 });
 });
+
+test('the sign-in commands are the same on every system (0.100)', () => {
+  const { LOGIN_ARGS } = require('../src/cli.cjs');
+  assert.deepEqual(Object.keys(LOGIN_ARGS).sort(), ['antigravity', 'claude', 'codex', 'grok', 'opencode']);
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/cli.cjs'), 'utf8');
+  // Each Windows console command passes the same arguments as the terminal sign-in.
+  for (const args of Object.values(LOGIN_ARGS)) assert.ok(source.includes("-ArgumentList " + args.map(a => "'" + a + "'").join(',')), args.join(' '));
+  assert.ok(Object.isFrozen(LOGIN_ARGS));
+});

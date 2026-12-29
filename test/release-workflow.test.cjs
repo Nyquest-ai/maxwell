@@ -48,7 +48,9 @@ test('signing steps stay off until SignPath is configured', () => {
   const signing = steps.filter(s => /signpath|signed|for signing/i.test(s) && /- (name|uses):/.test(s));
   assert.ok(signing.length >= 6);
   for (const step of signing) assert.match(step, /if: vars\.SIGNPATH_ORGANIZATION_ID != ''/, step.trim().split('\n')[0]);
-  assert.doesNotMatch(yml, /SIGNPATH_API_TOKEN \}\}[\s\S]*echo/, 'the token is never echoed');
+  const withToken = steps.filter(s => s.includes('SIGNPATH_API_TOKEN'));
+  assert.ok(withToken.length >= 2);
+  for (const step of withToken) assert.doesNotMatch(step, /echo|run:/, 'the token is never echoed: ' + step.trim().split('\n')[0]);
 });
 
 test('the release check is skipped only for a dry run, and only while preparing', () => {
@@ -89,4 +91,37 @@ test('every action in every workflow is pinned to a full commit, and the release
     for (const [, action, ref] of refs) assert.match(ref, /^[0-9a-f]{40}$/, name + ': ' + action + ' must be pinned to a commit, not ' + ref);
   }
   assert.ok(yml.includes("$v -notmatch "), "the Version step checks the version format");
+});
+
+test('the Linux job (0.100) runs the full verify, then packages that build, and publishing waits for both systems', () => {
+  const linux = yml.slice(yml.indexOf('\n  linux:'), yml.indexOf('\n  publish:'));
+  const publish = yml.slice(yml.indexOf('\n  publish:'));
+  assert.match(linux, /runs-on: ubuntu-24\.04/);
+  assert.doesNotMatch(linux, /secrets\.|contents: write|SIGNPATH/, 'the Linux job reads no secrets and cannot write');
+  const at = name => linux.indexOf('- name: ' + name);
+  assert.ok(at('Verify on Linux') > 0 && at('Verify on Linux') < at('Linux packages') && at('Linux packages') < at('Linux checksums'));
+  assert.match(linux, /npm run verify/);
+  assert.match(linux, /tools\/build-linux\.cjs --package-only/, 'the packages are the build verify tested');
+  assert.match(linux, /XDG_CURRENT_DESKTOP: GNOME/, 'a real keyring, not the plain-text fallback');
+  assert.match(publish, /needs: \[build, linux\]/);
+  assert.match(publish, /name: maxwell-linux-\$\{\{ needs\.build\.outputs\.version \}\}/);
+  // The Linux FFmpeg the job installs is the one the app checks.
+  const { DIGESTS } = require('../src/media-reader.cjs');
+  assert.ok(linux.includes("'" + DIGESTS.linux + "'"), 'the reviewed Linux FFmpeg');
+  assert.ok(yml.includes("'" + DIGESTS.win32 + "'"), 'the reviewed Windows FFmpeg');
+  for (const key of ['CODEX', 'CLAUDE', 'AGY', 'GROK', 'OPENCODE']) assert.ok(linux.includes(key + ':'), key);
+});
+
+test('the Linux checksum files end with a plain newline and name the package the updater looks for (0.100)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maxwell-sum-'));
+  const names = require('../tools/release-names.cjs').linuxNames('9.9.9');
+  const updater = require('../src/updater.cjs');
+  assert.ok(updater.LINUX_DEB.test(names[0]) && updater.LINUX_TAR.test(names[1]));
+  for (const name of names) {
+    fs.writeFileSync(path.join(dir, name), name);
+    const hash = writeChecksum(dir, name, '\n');
+    assert.equal(fs.readFileSync(path.join(dir, name + '.sha256'), 'utf8'), hash + '  ' + name + '\n');
+    assert.equal(updater.checksum(fs.readFileSync(path.join(dir, name + '.sha256'), 'utf8'), name), hash);
+  }
+  assert.throws(() => writeChecksum(dir, 'maxwell_0.0.1_amd64.deb'), /build-linux\.cjs --package/);
 });

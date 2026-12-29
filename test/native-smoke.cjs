@@ -28,12 +28,13 @@ app.whenReady().then(async () => {
   const host = { blank: dir, view: () => ({ chat: { folder: '' } }),
     cli: { discover: async () => ({ codex: { available: true, path: node }, grok: { available: true, path: node } }) } };
   const writes = [], launches = [];
+  let cliArgs = [];
   attachNative(win, host, require('electron'), () => ({
     spawn(file, args, options) {
       launches.push({ file, args });
       // The plain shell (PowerShell, or the login shell) is replaced by the same offline echo. Nothing else runs.
       if (file === plain.path) assert.deepEqual(args, plain.args);
-      else { assert.equal(file, node); assert.deepEqual(args, []); }
+      else { assert.equal(file, node); assert.deepEqual(args, cliArgs); }
       const child = pty.spawn(node, ['-e', "process.stdout.write('READY');process.stdin.once('data',s=>{console.log('ECHO:'+s);process.exit()})"],
         { ...options, env: process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP } : { PATH: '/usr/bin:/bin', TMPDIR: process.env.TMPDIR || '/tmp' } });
       const write = child.write.bind(child);
@@ -116,8 +117,21 @@ app.whenReady().then(async () => {
   assert.ok(await run("document.querySelector('.nt-actions').hidden && !document.querySelector('.nt-handoff').hidden"));
   await run("document.querySelector('.nt-close').click()");
   await until("!document.querySelector('dialog.native-terminal')");
+  // Sign-in (0.100, how Linux and macOS sign in): only the CLI's fixed login command, no
+  // handoff or chat controls, and Connections hears when the window closes.
+  cliArgs = ['login'];
+  await run("window.__signedIn = 0; window.openSignIn('codex', () => { window.__signedIn++; })");
+  await until("document.querySelector('.xterm-rows').textContent.includes('READY')");
+  assert.deepEqual(launches.at(-1), { file: node, args: ['login'] });
+  assert.equal(await run("document.querySelector('#native-title').textContent"), 'Codex sign-in');
+  assert.ok(await run("document.querySelector('.nt-actions').hidden && document.querySelector('.nt-handoff').hidden && document.querySelector('.nt-tochat').hidden"));
+  assert.equal(await run("document.querySelector('.nt-path').textContent"), 'Maxwell work folder');
+  assert.equal(await run('window.__signedIn'), 0);
+  await run("document.querySelector('.nt-close').click()");
+  await until("!document.querySelector('dialog.native-terminal') && window.__signedIn === 1");
+  assert.equal(await run('window.__signedIn'), 1, 'Connections checks the sign-in once the window closes');
   assert.ok(writes.every(t=>!t.includes('Synthetic')));
-  console.log(plain.name + ' console and Grok Build terminal passed.');
+  console.log(plain.name + ' console, Grok Build terminal and Codex sign-in passed.');
   console.log('CLI tool draft, manual-only hints, no automatic Enter, manual paste, echo, stop and close passed.');
   app.exit(0);
 }).catch(e => { console.error(e); app.exit(1); });

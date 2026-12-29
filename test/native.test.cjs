@@ -257,3 +257,29 @@ test('on Linux and macOS the terminal opens the login shell, or bash, never an u
   assert.equal(plainShell({ ...base, exists: () => false, user: () => ({}) }), null);
   assert.equal(plainShell({ platform: 'win32', env: { SystemRoot: 'C:\\Windows' } }).path, 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
 });
+
+// Sign-in on Linux and macOS (0.100): the CLI's own fixed login command, in the work folder,
+// with no saved model or effort and nothing from the request.
+test('sign-in runs only the CLI\'s fixed login command in the work folder', async () => {
+  const { LOGIN_ARGS } = require('../src/cli.cjs');
+  const { host, send, calls, win } = dummy();
+  host.view = () => ({ chat: { folder: path.join(process.cwd(), 'test') }, configs: { codex: { model: 'gpt-6.3-astra', effort: 'high' } } });
+  const result = await send('start', { ...request, login: true, args: ['--dangerous'], model: 'x' });
+  assert.ok(result.token, result.error);
+  assert.equal(result.model, '');
+  assert.equal(result.cwd, 'Maxwell work folder');
+  const [p] = calls;
+  assert.deepEqual(p.args, ['login']);
+  assert.deepEqual(p.args, LOGIN_ARGS.codex);
+  assert.equal(p.options.cwd, host.blank);
+  await send('stop', { token: result.token });
+  // Only a real true turns it on; the plain shell never becomes a sign-in.
+  const plain = await send('start', { ...request, login: 'yes' });
+  assert.ok(calls[1].args.includes('gpt-6.3-astra') && !calls[1].args.includes('login'), 'an ordinary CLI terminal');
+  assert.equal(calls[1].options.cwd, path.join(process.cwd(), 'test'));
+  await send('stop', { token: plain.token });
+  const shell = await send('start', { ...request, id: 'powershell', login: true });
+  assert.deepEqual(calls[2].args, process.platform === 'win32' ? ['-NoLogo'] : ['-l']);
+  await send('stop', { token: shell.token });
+  win.emit('closed');
+});

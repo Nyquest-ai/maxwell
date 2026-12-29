@@ -110,7 +110,9 @@ test('a rotated Windows key rewraps the profile key; no encryption stops Maxwell
   const storage = fakeStorage({ reEncrypt: true });
   await createVault({ storage, dir });
   assert.deepEqual(storage.calls, ['wrap']);
-  await assert.rejects(createVault({ storage: { ...fakeStorage(), isAsyncEncryptionAvailable: async () => false }, dir: temp() }), /Windows encryption is unavailable/);
+  const none = { ...fakeStorage(), isAsyncEncryptionAvailable: async () => false };
+  await assert.rejects(createVault({ storage: none, dir: temp(), platform: 'win32' }), /Windows encryption is unavailable/);
+  await assert.rejects(createVault({ storage: none, dir: temp(), platform: 'linux' }), /needs your desktop keyring/);
 });
 
 test('without the old synchronous API, an unconverted old file is refused plainly', async () => {

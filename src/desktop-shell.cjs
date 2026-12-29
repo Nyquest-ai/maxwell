@@ -56,7 +56,9 @@ function trayTooltip(chats) {
 }
 // The right-click menu as plain data: { label, chat | action, … }. Menu labels treat
 // & as a mnemonic, so it is doubled in chat titles.
-function trayMenu(chats, { quickKey = true, quickEntry = true, startWithWindows = false, closeToTray = true, packaged = false } = {}) {
+// loginItem (0.100): Electron starts apps at sign-in on Windows only here; Linux has no such setting.
+const LOGIN_ITEM = process.platform === 'win32';
+function trayMenu(chats, { quickKey = true, quickEntry = true, startWithWindows = false, closeToTray = true, packaged = false, loginItem = true } = {}) {
   const label = t => t.title.replace(/&/g, '&&');
   const recent = chats.slice().sort((a, b) => b.updated - a.updated);
   const sections = [
@@ -79,7 +81,7 @@ function trayMenu(chats, { quickKey = true, quickEntry = true, startWithWindows 
     { label: 'Board · every agent at a glance', action: 'board' },
     { type: 'separator' },
     { label: 'Keep running when the window is closed', type: 'checkbox', checked: closeToTray, action: 'closeToTray' },
-    { label: 'Start with Windows', type: 'checkbox', checked: startWithWindows, enabled: packaged, action: 'startWithWindows' },
+    ...(loginItem ? [{ label: 'Start with Windows', type: 'checkbox', checked: startWithWindows, enabled: packaged, action: 'startWithWindows' }] : []),
     { type: 'separator' },
     { label: 'Quit Maxwell', action: 'quit' });
   return items;
@@ -91,7 +93,7 @@ function trayIconPath(mode, { packaged, exe, src = __dirname } = {}) {
   return candidates.find(file => fs.existsSync(file)) || candidates.at(-1);
 }
 
-function createShell({ electron, win, host, icon, send, quickInfo }) {
+function createShell({ electron, win, host, icon, send, quickInfo, loginItem = LOGIN_ITEM }) {
   const { app, Tray, Menu, globalShortcut, nativeImage } = electron;
   let tray = null, quitting = false, shortcut = '', iconFile = '', tip = '', poll = null, baseIcon = '', status = '';
   // Status dots (0.91): amber when a chat needs you, green while replies run.
@@ -127,7 +129,7 @@ function createShell({ electron, win, host, icon, send, quickInfo }) {
     else if (item.action === 'startWithWindows') setPref('startWithWindows', prefs().startWithWindows !== true);
   }
   function menu() {
-    const items = trayMenu(trayChats(host), { quickKey: !!shortcut, quickEntry: prefs().quickEntry !== false && !!quickInfo, startWithWindows: prefs().startWithWindows === true, closeToTray: closesToTray(prefs()), packaged: !!app.isPackaged });
+    const items = trayMenu(trayChats(host), { quickKey: !!shortcut, quickEntry: prefs().quickEntry !== false && !!quickInfo, startWithWindows: prefs().startWithWindows === true, closeToTray: closesToTray(prefs()), packaged: !!app.isPackaged, loginItem });
     return Menu.buildFromTemplate(items.map(({ chat, action, ...item }) => ({ ...item, ...((chat || action) && { click: () => run({ chat, action }) }), ...(item.accelerator && { registerAccelerator: false }) })));
   }
   function refreshTip() {
@@ -166,7 +168,7 @@ function createShell({ electron, win, host, icon, send, quickInfo }) {
     setTray(needsTray(p), typeof icon === 'function' ? icon() : icon);
     setShortcut(p.quickKey !== false);
     // Only the installed app registers itself; a development run would register electron.exe.
-    if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: p.startWithWindows === true, args: [HIDDEN_ARG] });
+    if (app.isPackaged && loginItem) app.setLoginItemSettings({ openAtLogin: p.startWithWindows === true, args: [HIDDEN_ARG] });
     win.webContents.setZoomFactor(Number.isFinite(p.zoom) ? p.zoom : 1);
     host.shell = { quickKey: shortcut ? 'Ctrl + Alt + M' : '', quickKeyTaken: p.quickKey !== false && !shortcut, tray: !!tray };
   }

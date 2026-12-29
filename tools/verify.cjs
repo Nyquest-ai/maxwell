@@ -6,7 +6,8 @@
 //
 // Steps: release files agree on the version, npm run check, the unit tests
 // with a coverage report, the Python reader tests, a fresh build, the built
-// Maxwell.exe's fuses and ASAR integrity (0.96), and every
+// Maxwell.exe's fuses and ASAR integrity (0.96; on Linux, tools/build-linux.cjs and its
+// fuses), and every
 // packaged UI smoke test. Full output for each step is in dist/verify-logs.
 // A passing run on a clean tree is recorded in dist/verify-logs/summary.json;
 // tools/release-guard.cjs will not prepare an installer without one for the
@@ -113,11 +114,11 @@ const STEPS = [
     await must(await run(ffmpeg, ['-nostdin', '-loglevel', 'error', '-n', '-f', 'lavfi', '-i', 'color=c=blue:s=320x180:r=24:d=2', '-c:v', 'libvpx-vp9', path.join(fixtures, 'clip.webm')], log + '.clip'), 'video fixture');
     return 'PASS · and the file-smoke fixtures';
   } },
-  { name: 'build', label: 'npm run build', async run(log) {
-    await must(await node(['build.cjs'], log), 'build');
+  { name: 'build', label: process.platform === 'win32' ? 'npm run build' : 'node tools/build-linux.cjs', async run(log) {
+    await must(await node([process.platform === 'win32' ? 'build.cjs' : 'tools/build-linux.cjs'], log), 'build');
     return 'dist/Maxwell ' + require('../package.json').version;
   } },
-  { name: 'fuses', label: 'Built Maxwell.exe fuses and integrity', async run(log) {
+  { name: 'fuses', label: process.platform === 'win32' ? 'Built Maxwell.exe fuses and integrity' : 'Built maxwell fuses', async run(log) {
     const result = await must(await node(['tools/fuse-check.cjs'], log, { timeout: 5 * 60_000 }), 'fuse check');
     return (/PASS · (\d+) checks/.exec(result.tail) || [])[0] || 'PASS';
   } },

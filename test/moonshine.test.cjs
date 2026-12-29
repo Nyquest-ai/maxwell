@@ -312,3 +312,12 @@ test('the real engine process transcribes speech in 100 ms blocks', { skip: samp
   assert.deepEqual(messages.filter(m => m.type === 'text').map(m => m.text), [expected]);
   assert.equal(messages.at(-1).type, 'end');
 });
+
+test('off Windows, voice input is always Moonshine, whatever the saved choice (0.100)', () => {
+  let made = 0;
+  const moonshine = { start: () => ({ listening: true }), stop: () => ({ listening: false }), active: () => false, close() {} };
+  const windows = { start() { throw Error('Windows dictation must not start'); }, stop() {}, active: () => false, close() {} };
+  const voice = createVoiceChoice({ windows, moonshine: () => { made++; return moonshine; }, choice: () => 'windows', onlyMoonshine: true });
+  assert.deepEqual(voice.start({}), { listening: true });
+  assert.equal(made, 1);
+});

@@ -322,7 +322,7 @@ function sidebar() {
 function updatePill(){
   const u=state.update;
   if(!u?.version)return '';
-  return '<button type="button" class="updatePill" data-do="updatePill"'+(updateBusy?' disabled':'')+' title="'+esc('Maxwell '+u.version+' is available. You have '+state.version+'. Click to update; Maxwell reopens with your chats and tabs.')+'">'+icon('up',14)+(updateBusy?'Updating…':'Update to '+esc(u.version))+'</button>';
+  return '<button type="button" class="updatePill" data-do="updatePill"'+(updateBusy?' disabled':'')+' title="'+esc('Maxwell '+u.version+' is available. You have '+state.version+'. '+(window.relay?.system&&window.relay.system!=='win32'?'Click to download and check it; Maxwell saves it in your Downloads folder.':'Click to update; Maxwell reopens with your chats and tabs.'))+'">'+icon('up',14)+(updateBusy?'Updating…':'Update to '+esc(u.version))+'</button>';
 }
 function topbar() {
   const v=$('#appVersion');
@@ -979,6 +979,8 @@ async function dispatchChat(op,data){
 function setup(id=state.chat.id) {
   browseId=id;
   const c=state.connections[id], cfg=state.configs[id], agent=agents.includes(id);
+  // Linux and macOS (0.100): no WinGet; sign-in runs in Maxwell's terminal.
+  const unix=!!window.relay?.system&&window.relay.system!=='win32';
   const options=all.filter(i=>added(i)||i===id).map(i=>btn('setup','',logo(i,19)+metalabel(i),id===i?'selected':'','',i)).join('')+btn('acpAdd','plus','Add an ACP agent','','Add a coding agent that speaks the Agent Client Protocol');
   const slot=isAcp(id);
   const modelOptions=(agent ? (c.choices||[]).map(m=>m.id) : c.models||[]).map(m=>'<option value="'+esc(m)+'"></option>').join('');
@@ -989,9 +991,10 @@ function setup(id=state.chat.id) {
       <div class="path">${esc(c.path)}</div>
       ${c.available&&c.version?'<small>Version '+esc(c.version)+'</small>':''}
       ${c.available&&c.missing?.length?'<div class="notice warn">This '+esc(metalabel(id))+' CLI version no longer lists options Maxwell uses: '+esc(c.missing.join(', '))+'. Replies may fail. Update the CLI or Maxwell.</div>':''}
-      ${!c.available&&id!=='codex'?'<p>Maxwell can install it for you with the publisher’s WinGet package in a window you can watch, then open sign-in. No administrator rights are needed for a per-user install.</p>':''}
-      ${!c.available&&id==='codex'?'<p>Install the Codex app from the Microsoft Store and sign in there. Maxwell uses its Codex sign-in.</p>':''}
-      <div class="row">${c.available?btn('login','plug','Sign in','outline')+btn('status','sync','Check sign-in','outline'):(id!=='codex'?btn('install','import','Install and sign in','primary'):'')+btn('scan','sync','Check again','outline')}</div>`:
+      ${!c.available&&unix?'<p>Install '+esc(metalabel(id))+' with its publisher’s instructions for this system, then choose Check again. Maxwell also looks in ~/.local/bin, npm’s global folder and the other usual places.</p>':''}
+      ${!c.available&&id!=='codex'&&!unix?'<p>Maxwell can install it for you with the publisher’s WinGet package in a window you can watch, then open sign-in. No administrator rights are needed for a per-user install.</p>':''}
+      ${!c.available&&id==='codex'&&!unix?'<p>Install the Codex app from the Microsoft Store and sign in there. Maxwell uses its Codex sign-in.</p>':''}
+      <div class="row">${c.available?btn('login','plug','Sign in','outline')+btn('status','sync','Check sign-in','outline'):(id!=='codex'&&!unix?btn('install','import','Install and sign in','primary'):'')+btn('scan','sync','Check again','outline')}</div>`:
       `<p>${id==='local'?'Use a running OpenAI-compatible server on this PC.':esc(c.baseUrl)+' · API usage may incur charges.'}</p>
        ${id==='local'?'<label>Server URL<input id="baseUrl" value="'+esc(cfg.baseUrl||c.baseUrl)+'"></label>':''}
        <label>${id==='nyquest'?'Personal access token':'API key'} ${id==='local'?'(optional)':''}<input type="password" id="key" autocomplete="off" placeholder="${c.saved?'Leave blank to keep saved key':c.keyEnv}"></label>
@@ -1075,12 +1078,16 @@ async function updates(refresh=true){
   const u=updateInfo,f=u.found,github=u.source==='github';
   const result=f?(f.newer?'<div class="notice"><b>'+esc(f.title||'Maxwell '+f.version)+' is available.</b> You have '+esc(u.current)+'.</div>'+
       (f.notes?'<pre class="paper">'+esc(f.notes)+'</pre>':''):'<div class="notice">You have the latest version, '+esc(u.current)+'.</div>'):'';
-  const copy=u.copy==='portable'?'<div class="notice"><b>This Maxwell runs from '+esc(u.copyFolder||'a folder')+', not from an installed copy.</b> Setup installs Maxwell in your Programs folder, and that copy is the one that updates. Chats and settings are shared between them. If Maxwell shortcuts already exist, Setup asks before replacing them. Open Maxwell from the new shortcut afterwards.</div>'
+  // Linux (the Linux port): updates are packages the user installs; no Setup.
+  const linux=!!u.system&&u.system!=='win32';
+  const copy=linux?(u.copy==='portable'?'<div class="notice">This Maxwell runs from '+esc(u.copyFolder||'a folder')+'. Updates download the new .tar.gz to your Downloads folder; unpack it and run maxwell from the new folder. Chats and settings are shared.</div>':u.copy==='source'?'<div class="notice">This Maxwell runs from source.</div>':'')
+    :u.copy==='portable'?'<div class="notice"><b>This Maxwell runs from '+esc(u.copyFolder||'a folder')+', not from an installed copy.</b> Setup installs Maxwell in your Programs folder, and that copy is the one that updates. Chats and settings are shared between them. If Maxwell shortcuts already exist, Setup asks before replacing them. Open Maxwell from the new shortcut afterwards.</div>'
     :u.copy==='source'?'<div class="notice">This Maxwell runs from source. Setup installs a separate copy in your Programs folder.</div>':'';
   const newer=u.ready||f?.newer,installed=u.copy==='installed';
   modal('Updates',`<div class="fields"><p>Installed version: <b>${esc(u.current)}</b></p>${copy}${result}
     ${u.ready?'<div class="notice">Maxwell '+esc(u.ready.version)+' is downloaded and verified.</div>':''}
-    ${newer&&installed?'<p>Update now closes Maxwell, installs the update and reopens Maxwell with your chats and tabs where they were. No Setup pages to click through.</p>':''}
+    ${newer&&installed&&!linux?'<p>Update now closes Maxwell, installs the update and reopens Maxwell with your chats and tabs where they were. No Setup pages to click through.</p>':''}
+    ${newer&&installed&&linux?'<p>Download update saves the checked .deb in your Downloads folder and shows it. Open it with your software installer, then quit Maxwell and open it again.</p>':''}
     <div id="updProgress" role="status"></div>
     <details class="upd-source"><summary>Update settings · ${github?'GitHub Releases':'a folder'}</summary>
     <label>Get updates from<select id="updSource"><option value="github" ${github?'selected':''}>GitHub Releases</option><option value="folder" ${github?'':'selected'}>A folder, such as a network share or OneDrive</option></select></label>
@@ -1090,10 +1097,10 @@ async function updates(refresh=true){
     <p>For a private repository, Maxwell uses the GitHub sign-in that git already has on this PC. It never asks for it and sends it only to GitHub. A public repository needs no sign-in. Save a token only to use a different account. It is stored with your encrypted profile.</p></div>
     <div id="updFolder" ${github?'hidden':''}><label>Folder<input id="updPath" value="${esc(u.folder)}" placeholder="Folder with Maxwell-Setup-x.y.z-x64.exe and its .sha256 file"></label>${btn('updateFolder','folder','Choose folder','outline')}</div>
     <label class="toggle"><input id="updAuto" type="checkbox" ${u.auto?'checked':''}> Check for updates automatically: when Maxwell starts, every hour, and when you open it again</label>
-    <p>Maxwell installs an update only after its download matches the release checksum. Setup backs up the current version first.</p>
+    <p>${linux?'Maxwell keeps an update only after its download matches the release checksum.':'Maxwell installs an update only after its download matches the release checksum. Setup backs up the current version first.'}</p>
     ${btn('updateSave','check','Save settings','outline')}</details></div>`,
     btn('updateCheck','sync','Check now','outline')+
-    (newer?btn('updateNow','up',installed?'Update now':'Download and open Setup','primary'):btn('dismiss','','Done','primary')),true);
+    (newer?btn('updateNow','up',linux?'Download update':installed?'Update now':'Download and open Setup','primary'):btn('dismiss','','Done','primary')),true);
   $('#updSource').onchange=e=>{$('#updGithub').hidden=e.target.value!=='github';$('#updFolder').hidden=e.target.value==='github';};
 }
 // Summarize the earlier turns of a long chat with its own assistant.
@@ -1139,9 +1146,10 @@ async function updateNow(){
       info=await call('updateDownload');
     }
     updateInfo=info;
-    say(info.copy==='installed'?'Installing Maxwell '+info.ready.version+'. Maxwell reopens when it is done.':'Setup for Maxwell '+info.ready.version+' is ready.');
+    const linux=!!info.system&&info.system!=='win32';
+    say(linux?'Maxwell '+info.ready.version+' is downloaded and checked.':info.copy==='installed'?'Installing Maxwell '+info.ready.version+'. Maxwell reopens when it is done.':'Setup for Maxwell '+info.ready.version+' is ready.');
     await saveDraft();
-    if(info.copy==='installed')updatingScreen(info.ready.version);
+    if(info.copy==='installed'&&!linux)updatingScreen(info.ready.version);
     try{await call('updateInstall');}
     catch(e){$('#updating')?.remove();throw e;}
   }finally{
@@ -1197,13 +1205,13 @@ function preferences() {
     <p>OpenAI, Anthropic, Grok, Nyquest and local models can then list, read and search project files, and with Project edits change them, like the coding assistants. Files such as .env and keys are never shared. Turn this off to send only attached snapshots.</p>
     <p>Lets Claude Code and Antigravity run tests and checks through an inline Maxwell approval card instead of granting blanket Full access.</p>
     <label class="toggle"><input id="spellcheck" type="checkbox" ${p.spellcheck!==false?'checked':''}> Check spelling as you type · right-click an underlined word for suggestions</label>
-    <label>Voice input<select id="voiceEngine"><option value="windows" ${p.voiceEngine!=='moonshine'?'selected':''}>Windows dictation · your Windows language</option><option value="moonshine" ${p.voiceEngine==='moonshine'?'selected':''}>Moonshine · offline, English only</option></select></label>
+    <label>Voice input<select id="voiceEngine">${window.relay?.system&&window.relay.system!=='win32'?'':'<option value="windows" '+(p.voiceEngine!=='moonshine'?'selected':'')+'>Windows dictation · your Windows language</option>'}<option value="moonshine" ${p.voiceEngine==='moonshine'?'selected':''}>Moonshine · offline, English only</option></select></label>
     <label>OCR also reads<select id="ocrLanguage"><option value="">English only</option></select></label>
     <p id="ocrLanguageNote">OCR always reads English. A second language downloads its model once, the first time OCR uses it.</p>
     <p id="voiceModelNote">Both recognize speech on this PC and never save audio. Moonshine downloads its model once, the first time you use voice with it.</p>
     <label class="toggle"><input id="notifications" type="checkbox" ${p.notifications!==false?'checked':''}> Show a Windows notification when a reply finishes or needs approval while you are elsewhere</label>
     <label class="toggle"><input id="closeToTray" type="checkbox" ${p.closeToTray!==false?'checked':''}> Keep Maxwell running in the notification area when you close the window</label>
-    <label class="toggle"><input id="startWithWindows" type="checkbox" ${p.startWithWindows===true?'checked':''}> Start Maxwell in the notification area when you sign in to Windows</label>
+    <label class="toggle"${window.relay?.system&&window.relay.system!=='win32'?' hidden':''}><input id="startWithWindows" type="checkbox" ${p.startWithWindows===true?'checked':''}> Start Maxwell in the notification area when you sign in to Windows</label>
     <label class="toggle"><input id="quickKey" type="checkbox" ${p.quickKey!==false?'checked':''}> Ctrl + Alt + M works from any app</label>
     <label class="toggle"><input id="quickEntry" type="checkbox" ${p.quickEntry!==false?'checked':''}> It opens Quick entry, a small box that sends to a new chat (off: it opens the Maxwell window)</label>
     <p id="desktopNote">Like the Claude and Codex apps, closing the window leaves Maxwell running in the notification area, so replies, schedules and Telegram carry on. Click the Maxwell icon there to open it again. To exit, right-click the icon → Quit Maxwell, or press Ctrl + Q. With this off, closing the window quits. Zoom is <span id="zoomNow">${Math.round((p.zoom||1)*100)}%</span>: Ctrl + plus, Ctrl + minus, Ctrl + 0 to reset, or Ctrl + mouse wheel.</p>
@@ -1706,6 +1714,17 @@ async function act(op,arg='') {
       } else { closeDialog();say('Connection settings saved'); }
       break;
     case 'scan':case 'status':case 'login':case 'install':
+      if(op==='login'&&window.relay?.system&&window.relay.system!=='win32'){
+        // Linux and macOS: the CLI's own sign-in in Maxwell's terminal, then a fresh check.
+        const id=browseId;
+        say('Sign in to '+metalabel(id)+' in the window that opened.');
+        return window.openSignIn(id,async()=>{
+          say('Checking sign-in…');
+          state=await call('status',{id});inspector();notices();
+          if(dlg.open&&browseId===id)setup(id);
+          say(state.sessions?.[id]===true?metalabel(id)+' is signed in':'Not signed in yet. Choose Sign in to try again.');
+        });
+      }
       say(op==='login'?'Opening sign-in…':op==='install'?'Installing in the window that opened. Close it when it finishes…':'Checking…');
       state=await call(op,{id:browseId});inspector();notices();setup(browseId);
       if(op==='login'||op==='install')say(op==='install'&&state.sessions?.[browseId]===true?'Installed and signed in':'Complete sign-in in the window that opened, then use Check sign-in.');

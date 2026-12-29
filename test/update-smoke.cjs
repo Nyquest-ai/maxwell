@@ -1,8 +1,9 @@
 'use strict';
 // Desktop exercise for Settings → Updates with a folder source, then the
 // one-click Update pill in the top bar (0.92; before, a notice), with the version under the name. The installer launch and the quit
-// are replaced, so nothing is installed and this window stays open.
-const { app, safeStorage } = require('electron');
+// are replaced, so nothing is installed and this window stays open. On Linux (0.100) the
+// folder holds the .deb, and the pill saves the checked package in Downloads instead.
+const { app, safeStorage, dialog, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -13,6 +14,11 @@ const root = path.resolve(__dirname,'..');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(),'relay-ui-'));
 const share = fs.mkdtempSync(path.join(os.tmpdir(),'gambit-share-'));
 app.setPath('userData',profile);
+const linux=process.platform!=='win32';
+const downloads=fs.mkdtempSync(path.join(os.tmpdir(),'gambit-downloads-'));
+app.setPath('downloads',downloads);
+const shown=[],boxes=[];
+if(linux){shell.showItemInFolder=file=>{shown.push(file);};dialog.showMessageBox=async(win,box)=>{boxes.push(box||win);return {response:0};};}
 const src = process.argv.includes('--archive')?path.join(root,'dist','Maxwell','resources/app.asar/src'):path.join(root,'src');
 const { Host } = require(path.join(src,'host.cjs'));
 const { createWindow } = require(path.join(src,'window.cjs'));
@@ -22,7 +28,7 @@ const launched=[];let quit=0;
 updater.launchInstaller=async(...args)=>{launched.push(args);};
 updater.copyKind=()=>'installed';
 app.quit=()=>{quit++;};
-const name='Gambit-Setup-99.0.0-x64.exe', bytes=Buffer.from('fixture installer');
+const name=linux?'maxwell_99.0.0_amd64.deb':'Gambit-Setup-99.0.0-x64.exe', bytes=Buffer.from('fixture installer');
 fs.writeFileSync(path.join(share,name),bytes);
 fs.writeFileSync(path.join(share,name+'.sha256'),crypto.createHash('sha256').update(bytes).digest('hex')+'  '+name+'\r\n');
 cli.listModels = async ({id}) => cli.fallbackModels(id);
@@ -49,20 +55,33 @@ async function smoke() {
   assert.equal(await run('document.querySelector("details.upd-source").open'),false,'source settings start folded');
   await click('updateCheck');
   await until('document.querySelector("#popup [data-do=updateNow]")');
-  assert.match(await run('document.querySelector("#popup").innerText'),/Maxwell 99\.0\.0 is available[\s\S]*No Setup pages to click through/);
-  assert.equal(await run('document.querySelector("#popup [data-do=updateNow]").innerText.trim()'),'Update now');
+  assert.match(await run('document.querySelector("#popup").innerText'),linux?/Maxwell 99\.0\.0 is available[\s\S]*Download update saves the checked \.deb/:/Maxwell 99\.0\.0 is available[\s\S]*No Setup pages to click through/);
+  assert.equal(await run('document.querySelector("#popup [data-do=updateNow]").innerText.trim()'),linux?'Download update':'Update now');
   assert.equal(host.db.prefs.update.source,'folder');
   fs.mkdirSync(path.join(root,'dist','preview'),{recursive:true});
   await wait(500);
   fs.writeFileSync(path.join(root,'dist','preview','update-now.png'),(await web.capturePage()).toPNG());
-  console.log('PASS · Settings → Updates checks a folder and offers one Update now button');
+  console.log('PASS · Settings → Updates checks a folder and offers one '+(linux?'Download update':'Update now')+' button');
   await run('document.querySelector("#popup").close()');
   await until('document.querySelector("#win .updatePill")');
   assert.equal(await run('document.querySelector("#win .updatePill").innerText.trim()'),'Update to 99.0.0');
   assert.ok(!(await run('document.querySelector("#notices").innerText')).includes('is available'),'the pill replaces the notice');
   if(process.env.MAXWELL_SHOTS){win.showInactive();await wait(400);fs.writeFileSync(path.join(process.env.MAXWELL_SHOTS,'update-pill.png'),(await web.capturePage()).toPNG());}
-  // One click on the pill: download, verify, then install with reopen and quit. No confirmation.
   await run('document.querySelector("#win .updatePill").click()');
+  if(linux){
+    // Linux: download, verify, then the package lands in Downloads and the file manager shows it.
+    for(let i=0;i<200&&!shown.length;i++)await wait(50);
+    assert.equal(shown.length,1,'the file manager shows the package once');
+    assert.equal(shown[0],path.join(downloads,name));
+    assert.deepEqual(fs.readFileSync(shown[0]),bytes);
+    assert.match(boxes[0].message,/Maxwell 99\.0\.0 is in your Downloads folder/);
+    assert.match(boxes[0].detail,/sudo apt install/);
+    assert.equal(launched.length,0,'nothing is installed on Linux');
+    assert.equal(quit,0,'Maxwell stays open');
+    assert.equal(await run('!!document.querySelector("#updating")'),false);
+    console.log('PASS · On Linux the Update to … pill downloads, verifies and saves the .deb in Downloads');
+  }else{
+  // One click on the pill: download, verify, then install with reopen and quit. No confirmation.
   for(let i=0;i<200&&!launched.length;i++)await wait(50);
   assert.equal(launched.length,1,'Setup launched once');
   assert.match(await run('document.querySelector("#updating")?.innerText||""'),/Updating Maxwell to 99\.0\.0/,'Maxwell says it is updating before it closes (0.93)');
@@ -74,6 +93,7 @@ async function smoke() {
   assert.deepEqual(opts,{reopen:true});
   assert.equal(quit,1,'Maxwell closes for Setup');
   console.log('PASS · The Update to … pill downloads, verifies, starts Setup in update mode and closes, with no extra clicks');
+  }
   fs.rmSync(path.dirname(host.update.ready.file),{recursive:true,force:true});
   // Reopened after a Setup that failed: the notice says so and offers Try again.
   host.updateFailed={code:5,version:'0.0.1'};

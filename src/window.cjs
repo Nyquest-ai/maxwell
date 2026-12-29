@@ -57,7 +57,7 @@ async function createWindow(host, show = true, { hidden = false } = {}) {
   if(!host.voice){
     const voice=require('./voice.cjs'), emit=event=>host.push?.('voice',event);
     let moonshine=null;
-    host.voice=voice.createVoiceChoice({windows:voice.createVoice({emit}),choice:()=>host.db?.prefs?.voiceEngine,
+    host.voice=voice.createVoiceChoice({windows:voice.createVoice({emit}),choice:()=>host.db?.prefs?.voiceEngine,onlyMoonshine:process.platform!=='win32',
       moonshine:()=>moonshine||(moonshine=require('./voice-moonshine.cjs').createMoonshine({emit,profileDir:host.dir}))});
   }
   const previews=require('./preview.cjs').createPreviews({host,parent:win,openViewer:require('./web-viewer.cjs').openViewer});
@@ -191,6 +191,16 @@ async function createWindow(host, show = true, { hidden = false } = {}) {
           if(!ready||!require('node:fs').existsSync(ready.file))throw Error('Download the update first.');
           if(host.workingCount)throw Error('Wait for running replies to finish before updating.');
           const updater=require('./updater.cjs');
+          // Linux: the checked package goes to Downloads and the file manager shows it; the user installs it.
+          if(process.platform!=='win32'){
+            const saved=updater.saveForInstall(ready.file,app.getPath('downloads'));
+            require('electron').shell.showItemInFolder(saved);
+            const deb=saved.endsWith('.deb');
+            await dialog.showMessageBox(win,{type:'info',title:'Maxwell',buttons:['OK'],message:'Maxwell '+ready.version+' is in your Downloads folder.',
+              detail:deb?'Open '+require('node:path').basename(saved)+' to install it with your software installer, or run: sudo apt install '+JSON.stringify(saved)+'. Then quit Maxwell (Ctrl + Q) and open it again.'
+                :'Unpack '+require('node:path').basename(saved)+' and run maxwell from the new folder. Chats and settings are shared.'});
+            return { value:{ saved } };
+          }
           // The installed copy updates in one step: Maxwell closes, Setup shows
           // only its progress and Maxwell reopens where it was. A portable or
           // source copy gets the full Setup, which installs a separate copy.

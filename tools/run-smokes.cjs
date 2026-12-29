@@ -39,6 +39,7 @@ const SMOKES = ['smoke', 'parallel-chat-smoke', 'parallel-tools-smoke', 'extensi
 const TIMEOUT = 5 * 60_000;
 const skipList = (env = process.env) => String(env.MAXWELL_SMOKE_SKIP || '').split(',').map(s => s.trim()).filter(Boolean);
 const root = path.resolve(__dirname, '..');
+const platform = require('../src/platform.cjs');
 const fixtures = path.join(root, 'dist', 'fixtures');
 const testPython = path.join(root, 'dist', 'test-python', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 // The Python Maxwell reads documents with: Codex's, as for users, else the test environment.
@@ -81,7 +82,7 @@ function runOne(electron, name, source, log) {
     }
     delete env.ELECTRON_RUN_AS_NODE;
     const child = childProcess.spawn(electron, [path.join('test', name + '.cjs'), ...(source ? [] : ['--archive'])],
-      { cwd: root, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      { cwd: root, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], ...platform.group() });
     const out = fs.createWriteStream(log);
     let tail = '';
     const keep = chunk => { out.write(chunk); tail = (tail + chunk).slice(-4000); };
@@ -90,8 +91,8 @@ function runOne(electron, name, source, log) {
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
-      if (process.platform === 'win32') childProcess.spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true });
-      else child.kill('SIGKILL');
+      // The smoke and everything it started (taskkill /t on Windows, the process group elsewhere).
+      platform.stopTree(child, { sync: true });
     }, TIMEOUT);
     child.on('error', error => keep('\n' + error.message + '\n'));
     child.on('close', code => {

@@ -145,9 +145,10 @@ function createVoice({ emit, run = spawn, now = () => Date.now(), env = process.
 
 // Voice engine choice (0.69): Windows dictation, or offline Moonshine when
 // chosen in Settings. A session keeps the engine it started with.
-function createVoiceChoice({ windows, moonshine, choice }) {
+// onlyMoonshine (0.100): Linux and macOS have no Windows dictation, so Moonshine always.
+function createVoiceChoice({ windows, moonshine, choice, onlyMoonshine = false }) {
   let current = null;
-  const pick = () => (choice() === 'moonshine' ? moonshine() : windows);
+  const pick = () => (onlyMoonshine || choice() === 'moonshine' ? moonshine() : windows);
   return {
     start(options) { if (current?.active()) return { listening: true }; current = pick(); return current.start(options); },
     stop() { return current ? current.stop() : { listening: false }; },

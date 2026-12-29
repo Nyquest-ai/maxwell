@@ -152,4 +152,6 @@ async function build() {
   }
 }
 
-build().catch(error => { console.error(error); process.exitCode = 1; });
+// tools/build-linux.cjs reuses the checked archive and the fuses (the Linux port).
+if (require.main === module) build().catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = { archive, fuses, FUSES, FUSE_SENTINEL, inputs, directory };

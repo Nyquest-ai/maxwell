@@ -1,6 +1,7 @@
 name: Release
 
-# Builds, tests and publishes a Maxwell release from a pushed v* tag (0.70.0).
+# Builds, tests and publishes a Maxwell release from a pushed v* tag (0.70.0): the
+# Windows Setup and, since 0.100, the Linux .deb and .tar.gz from a second job.
 # Run it by hand (Actions → Release → Run workflow) for a dry run that builds
 # and uploads the installer as a workflow artifact without publishing.
 #
@@ -213,10 +214,108 @@ jobs:
             dist/release/Maxwell-Setup-${{ steps.version.outputs.version }}-x64.exe.sha256
           if-no-files-found: error
 
+  linux:
+    # The Linux .deb and .tar.gz (0.100), from the same tests as Windows: npm run verify
+    # on a virtual display with an unlocked GNOME keyring, then the tested build packaged.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Linux version
+        id: version
+        run: |
+          v=$(node -p "require('./package.json').version")
+          if ! printf '%s' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then echo "package.json version '$v' is not x.y.z."; exit 1; fi
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$v" ]; then echo "Tag $GITHUB_REF_NAME does not match package.json $v."; exit 1; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Display, keyring and desktop libraries for the UI tests
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends xvfb dbus-x11 gnome-keyring libsecret-1-0 libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libxss1 libxtst6
+          # Ubuntu 24.04 limits unprivileged user namespaces, which Chromium's sandbox needs
+          # when chrome-sandbox is not setuid (as in node_modules and dist/Maxwell).
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Git identity for test repositories
+        run: |
+          git config --global user.name "Maxwell CI"
+          git config --global user.email "ci@example.invalid"
+      - name: Install
+        # Electron's install script downloads its runtime, which the build needs.
+        run: npm ci --no-audit --no-fund
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Linux FFmpeg for the media smoke test
+        # The reviewed Linux build, checked against the same SHA-256 the app uses.
+        run: |
+          wheel="$RUNNER_TEMP/ffmpeg-wheel"; media=dist/tools/gambit-media
+          python -m pip install --target "$wheel" --only-binary=:all: --no-compile --no-deps --disable-pip-version-check -q imageio-ffmpeg==0.8.2
+          set -- "$wheel"/imageio_ffmpeg/binaries/ffmpeg-linux-*
+          if [ $# -ne 1 ] || [ ! -f "$1" ]; then echo 'Expected one Linux FFmpeg binary.'; exit 1; fi
+          digest=$(sha256sum "$1" | cut -d' ' -f1)
+          if [ "$digest" != '0d709a0bed1a43f24cd2c420878c63afea4580671b6949ad19ed124572f3bc3d' ]; then echo "FFmpeg is $digest, not the reviewed build."; exit 1; fi
+          mkdir -p "$media"
+          install -m 755 "$1" "$media/ffmpeg"
+      - name: Linux document tools and Python for the file tests
+        run: |
+          docs=dist/tools/gambit-docs
+          python -m pip install --target "$docs" --only-binary=:all: --no-compile --disable-pip-version-check -q pypdf==7.3.1 pypdfium2==5.15.2 Pillow==13.0.0 xlrd==2.0.2 olefile==0.47
+          cp src/legacy_office.py "$docs/"
+          python -m venv dist/test-python
+          dist/test-python/bin/python -m pip install --only-binary=:all: --disable-pip-version-check -q python-docx==1.2.0 python-pptx==1.0.2 openpyxl==3.1.5 reportlab==5.2.0 Pillow==13.0.0
+          echo "GAMBIT_READER_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
+      - name: Linux stand-in coding CLIs for the UI tests
+        # As on Windows: Maxwell lists an assistant only when its program exists. true does nothing.
+        run: |
+          dir="$RUNNER_TEMP/ci-clis"; mkdir -p "$dir"
+          for pair in CODEX:codex CLAUDE:claude AGY:agy GROK:grok OPENCODE:opencode; do
+            key=${pair%%:*}; name=${pair#*:}
+            install -m 755 /usr/bin/true "$dir/$name"
+            echo "RELAY_${key}_PATH=$dir/$name" >> "$GITHUB_ENV"
+          done
+      - name: Verify on Linux (check, tests, build, fuses, packaged UI tests)
+        # Chromium picks the keyring from the desktop name; Maxwell refuses its plain-text fallback.
+        env:
+          XDG_CURRENT_DESKTOP: GNOME
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- bash -c 'printf ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null && npm run verify'
+      - name: Keep the Linux verify logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: verify-logs-linux
+          path: |
+            dist/verify-logs/*.log
+            dist/verify-logs/summary.json
+            dist/smoke-logs/*.log
+          if-no-files-found: ignore
+      - name: Linux packages
+        # The dist/Maxwell that verify built and tested.
+        run: node tools/build-linux.cjs --package-only
+      - name: Linux checksums
+        run: node tools/release-checksum.cjs ${{ steps.version.outputs.version }} --linux
+      - name: Keep the Linux packages
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: maxwell-linux-${{ steps.version.outputs.version }}
+          path: |
+            dist/release/maxwell_${{ steps.version.outputs.version }}_amd64.deb
+            dist/release/maxwell_${{ steps.version.outputs.version }}_amd64.deb.sha256
+            dist/release/Maxwell-${{ steps.version.outputs.version }}-linux-x64.tar.gz
+            dist/release/Maxwell-${{ steps.version.outputs.version }}-linux-x64.tar.gz.sha256
+          if-no-files-found: error
+
   publish:
-    # Only a pushed tag publishes; a dry run stops after the build.
+    # Only a pushed tag publishes; a dry run stops after the build. Both systems must pass.
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: build
+    needs: [build, linux]
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:
@@ -231,6 +330,10 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: maxwell-setup-${{ needs.build.outputs.version }}
+          path: dist/release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: maxwell-linux-${{ needs.build.outputs.version }}
           path: dist/release
       - name: Publish the GitHub Release
         env:

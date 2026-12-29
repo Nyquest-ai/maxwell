@@ -8,10 +8,14 @@
   let active;
   window.relay.onTerminal(event => active?.receive(event));
 
-  window.openTerminal = async (id, tool, extension='') => {
+  // Sign-in on Linux and macOS (0.100): the CLI's own login command in this terminal.
+  // done runs when the window closes, so Connections can check the sign-in.
+  window.openSignIn = (id, done) => window.openTerminal(id, undefined, '', { login: true, done });
+  window.openTerminal = async (id, tool, extension='', { login = false, done } = {}) => {
     if (active || !Object.hasOwn(names, id)) return;
     // PowerShell is a plain console: no CLI actions, handoffs or extensions.
     const shell = id === 'powershell';
+    if (login && (shell || tool || extension)) throw Error('Sign-in runs only the CLI.');
     if (shell && (tool || extension)) throw Error(shellName + ' has no CLI tools.');
     if(extension&&!/^(?:plugin|skill|MCP server) [a-z0-9_.@-]+(?: from [a-z0-9_.@-]+)?$/i.test(extension))
       throw Error('Select an extension from the provider list.');
@@ -55,8 +59,12 @@
     const get = name => dialog.querySelector('.nt-' + name);
     const state = get('state'), review = get('review'), input = dialog.querySelector('textarea');
     get('handoff').disabled=true;
-    dialog.querySelector('strong').textContent = shell ? shellName : names[id] + ' terminal';
-    if (shell || !options.length) get('actions').hidden = true;
+    dialog.querySelector('strong').textContent = shell ? shellName : names[id] + (login ? ' sign-in' : ' terminal');
+    if (shell || login || !options.length) get('actions').hidden = true;
+    if (login) {
+      get('handoff').hidden = get('tochat').hidden = true;
+      get('note').querySelector('span').innerHTML = '<b>Sign-in.</b> Follow ' + names[id] + '’s steps here. A browser may open. Close this window when it is done.';
+    }
     if (shell) {
       get('handoff').hidden = true;
       get('tochat').textContent = 'Add selection to message';
@@ -215,13 +223,14 @@
       terminal.dispose();
       dialog.remove();
       active = null;
+      if (done) Promise.resolve().then(done).catch(() => {});
     });
     document.body.append(dialog);
     dialog.showModal();
     terminal.open(get('screen'));
     fit.fit();
     observer.observe(get('screen'));
-    const reply = await window.relay.terminal('start', { id, cols: terminal.cols, rows: terminal.rows })
+    const reply = await window.relay.terminal('start', { id, cols: terminal.cols, rows: terminal.rows, ...(login && { login: true }) })
       .catch(() => ({ error: 'Could not open the terminal.' }));
     started = true;
     if (reply.error) { ended(reply.error); return; }

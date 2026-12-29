@@ -249,13 +249,16 @@ async function loginStatus({ id, cwd }) {
   } catch { return null; }
 }
 
+// Each CLI's own sign-in command. Windows opens it in a console window (below); Linux
+// and macOS run it in Maxwell's terminal (native.cjs, 0.100).
+const LOGIN_ARGS = Object.freeze({ codex: ['login'], claude: ['auth', 'login'], antigravity: ['login'], grok: ['login', '--oauth'], opencode: ['auth', 'login'] });
 // A user-invoked sign-in needs an interactive console. The one fixed command
 // receives the native executable and directory only as environment values.
 // No prompt, model, path, or renderer-controlled text is parsed as script.
 async function launchLogin({ id, cwd }) {
   const cli = await findCli(id);
   if (!cli.available) throw new Error(cli.detail);
-  if (process.platform !== 'win32') throw new Error('Interactive sign-in requires Windows.');
+  if (process.platform !== 'win32') throw new Error('Sign in from Connections, which opens ' + CLIS[id].name + ' in Maxwell\'s terminal.');
   if (!localPath(cwd) || !(await fs.stat(cwd).catch(() => null))?.isDirectory()) {
     throw new Error('Choose a local folder for sign-in.');
   }
@@ -1396,5 +1399,5 @@ async function listModels({ id, cwd, signal }) {
 
 // For the ACP runner (acp.cjs), which shares discovery, usage and activity with print mode.
 const _internal = { findCli, compat, tokens, activityLog, failure, terminate, checkSession, claudeSteer, claudeMessage, addTokens };
-module.exports = { codexWindowsSandbox, _internal, opencodeConfig, opencodeModels, grokModels, grokEffortMenu, discover, runCli, readQuota, configureAgy, loginStatus, launchLogin, launchInstall, installCommand, childEnv, execute,
+module.exports = { LOGIN_ARGS, codexWindowsSandbox, _internal, opencodeConfig, opencodeModels, grokModels, grokEffortMenu, discover, runCli, readQuota, configureAgy, loginStatus, launchLogin, launchInstall, installCommand, childEnv, execute,
   listModels, fallbackModels, cliModelArgs, mergeActivity, missingFlags, REQUIRED_FLAGS, invocation };

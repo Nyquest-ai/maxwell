@@ -13,6 +13,17 @@ const childProcess = require('node:child_process');
 // Nyquest-Maxwell-Setup. Releases also carry copies under the earlier names
 // (Gambit-Setup is all that 0.47.0 and earlier look for). Prefer the newest name.
 const SETUP = /^(?:Maxwell|Nyquest-Maxwell|Gambit)-Setup-(\d+)\.(\d+)\.(\d+)-x64\.exe$/;
+// Linux (the Linux port): the .deb for a copy installed in /opt/Maxwell, otherwise the .tar.gz.
+const LINUX_DEB = /^maxwell_(\d+)\.(\d+)\.(\d+)_amd64\.deb$/;
+const LINUX_TAR = /^Maxwell-(\d+)\.(\d+)\.(\d+)-linux-x64\.tar\.gz$/;
+const LINUX_INSTALL = '/opt/Maxwell/maxwell';
+const PACKAGES = [SETUP, LINUX_DEB, LINUX_TAR];
+// The release file this copy of Maxwell updates from. Through the exports, so a
+// smoke test that stands in for copyKind gets the matching package.
+function packageFor(platform = process.platform, kind = module.exports.copyKind(process.execPath, process.env, platform)) {
+  if (platform === 'linux') return kind === 'installed' ? LINUX_DEB : LINUX_TAR;
+  return SETUP;
+}
 const rank = name => name.startsWith('Maxwell-') ? 2 : name.startsWith('Nyquest-Maxwell-') ? 1 : 0;
 const preferNew = (a, b) => rank(b) - rank(a);
 const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
@@ -42,7 +53,7 @@ function compare(a, b) {
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
   return 0;
 }
-const versionOf = name => { const m = SETUP.exec(name); return m ? m.slice(1).join('.') : ''; };
+const versionOf = name => { for (const p of PACKAGES) { const m = p.exec(name); if (m) return m.slice(1).join('.'); } return ''; };
 
 // The .sha256 file holds "<64 hex>  <file name>", as written for each release.
 function checksum(text, name) {
@@ -111,7 +122,7 @@ async function gitCredential() {
 
 // A saved token first. Otherwise try without one, which works once the
 // repository is public, then with this PC's git sign-in for a private one.
-async function fromGithub({ repo, token, fetchImpl, credential }) {
+async function fromGithub({ repo, token, fetchImpl, credential, pattern = SETUP }) {
   const url = 'https://api.github.com/repos/' + repo + '/releases/latest';
   const ask = value => fetchImpl(url, { headers: api(repo, value), signal: AbortSignal.timeout(20_000) });
   let auth = token ? 'saved' : 'none';
@@ -126,27 +137,27 @@ async function fromGithub({ repo, token, fetchImpl, credential }) {
   if (res.status === 401 || res.status === 403) throw Error('GitHub refused the ' + (auth === 'git' ? 'git sign-in' : 'token') + '. Check that it can read ' + repo + '.');
   if (!res.ok) throw Error('GitHub did not answer the update check (' + res.status + ').');
   const release = await res.json();
-  const setup = (release.assets || []).filter(a => SETUP.test(a.name)).sort((a, b) => preferNew(a.name, b.name))[0];
-  if (!setup) throw Error('The latest release has no Maxwell Setup file.');
+  const setup = (release.assets || []).filter(a => pattern.test(a.name)).sort((a, b) => preferNew(a.name, b.name))[0];
+  if (!setup) throw Error(pattern === SETUP ? 'The latest release has no Maxwell Setup file.' : 'The latest release has no Maxwell package for Linux.');
   const sum = release.assets.find(a => a.name === setup.name + '.sha256');
   if (!sum) throw Error('The latest release has no checksum file for ' + setup.name + '.');
   return { version: versionOf(setup.name), name: setup.name, size: setup.size, notes: String(release.body || '').slice(0, 4000),
     title: String(release.name || release.tag_name || '').slice(0, 200), github: { repo, setup: setup.url, sum: sum.url, auth } };
 }
 
-function fromFolder(folder) {
+function fromFolder(folder, pattern = SETUP) {
   if (!fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) throw Error('The update folder is not available.');
-  const names = fs.readdirSync(folder).filter(name => SETUP.test(name) && fs.existsSync(path.join(folder, name + '.sha256')));
-  if (!names.length) throw Error('The update folder has no Maxwell Setup file with a .sha256 file.');
+  const names = fs.readdirSync(folder).filter(name => pattern.test(name) && fs.existsSync(path.join(folder, name + '.sha256')));
+  if (!names.length) throw Error(pattern === SETUP ? 'The update folder has no Maxwell Setup file with a .sha256 file.' : 'The update folder has no Maxwell package for Linux with a .sha256 file.');
   const name = names.sort((a, b) => compare(versionOf(b), versionOf(a)) || preferNew(a, b))[0];
   return { version: versionOf(name), name, size: fs.statSync(path.join(folder, name)).size, notes: '', title: 'Maxwell ' + versionOf(name),
     folder: { setup: path.join(folder, name), sum: path.join(folder, name + '.sha256') } };
 }
 
 // What is available, compared with this build.
-async function check({ prefs, token, current, fetchImpl = fetch, credential = gitCredential }) {
+async function check({ prefs, token, current, fetchImpl = fetch, credential = gitCredential, pattern = packageFor() }) {
   const s = settings(prefs);
-  const found = s.source === 'folder' ? fromFolder(s.folder) : await fromGithub({ repo: s.repo, token, fetchImpl, credential });
+  const found = s.source === 'folder' ? fromFolder(s.folder, pattern) : await fromGithub({ repo: s.repo, token, fetchImpl, credential, pattern });
   return { ...found, current, newer: compare(found.version, current) > 0, source: s.source };
 }
 
@@ -170,7 +181,7 @@ async function readAsset(url, token, fetchImpl, limit, onProgress) {
 
 // Download or copy the Setup file into a fresh temporary folder and check it.
 async function download(found, { token, fetchImpl = fetch, tempDir = os.tmpdir(), credential = gitCredential, onProgress } = {}) {
-  if (!SETUP.test(found?.name || '')) throw Error('Check for updates again.');
+  if (!PACKAGES.some(p => p.test(found?.name || ''))) throw Error('Check for updates again.');
   let setup, sumText;
   if (found.github) {
     // Download the way the check succeeded. The token itself is never kept.
@@ -253,12 +264,26 @@ function updateResult(argv = process.argv) {
 // Programs\Gambit with Gambit.exe, which Setup moves) and updates only that
 // copy. A portable folder or a source checkout can still download Setup, but
 // Setup installs a separate copy, so say so before it runs.
-function copyKind(exe = process.execPath, env = process.env) {
+function copyKind(exe = process.execPath, env = process.env, platform = process.platform) {
   if (/^electron(\.exe)?$/i.test(path.basename(exe))) return 'source';
+  // Linux: the .deb installs /opt/Maxwell; anything else is a folder from the .tar.gz.
+  if (platform !== 'win32') return path.posix.resolve(exe) === LINUX_INSTALL ? 'installed' : 'portable';
   if (!env.LOCALAPPDATA) return 'portable';
   const installed = [['Maxwell', 'Maxwell.exe'], ['Gambit', 'Gambit.exe']]
     .map(([dir, file]) => path.resolve(env.LOCALAPPDATA, 'Programs', dir, 'app', file).toLowerCase());
   return installed.includes(path.resolve(exe).toLowerCase()) ? 'installed' : 'portable';
 }
 
-module.exports = { moveFormerRepo, FORMER_REPOS, updateResult, copyKind, compare, checksum, settings, checkSettings, check, download, launchInstaller, versionOf, TOKEN, REPO, DEFAULT_REPO };
+// Linux: a checked package goes to the Downloads folder for the user's own installer.
+// Maxwell runs nothing as root. An existing file of that name is kept: (1), (2)… are added.
+function saveForInstall(file, downloads) {
+  fs.mkdirSync(downloads, { recursive: true });
+  const ext = /\.tar\.gz$/.test(file) ? '.tar.gz' : path.extname(file), stem = path.basename(file, ext);
+  for (let i = 0; i < 100; i++) {
+    const target = path.join(downloads, stem + (i ? ' (' + i + ')' : '') + ext);
+    try { fs.copyFileSync(file, target, fs.constants.COPYFILE_EXCL); return target; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+  }
+  throw Error('Could not save the update in ' + downloads + '.');
+}
+
+module.exports = { packageFor, saveForInstall, SETUP, LINUX_DEB, LINUX_TAR, moveFormerRepo, FORMER_REPOS, updateResult, copyKind, compare, checksum, settings, checkSettings, check, download, launchInstaller, versionOf, TOKEN, REPO, DEFAULT_REPO };

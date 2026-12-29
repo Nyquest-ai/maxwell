@@ -3,7 +3,7 @@
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { randomUUID } = require('node:crypto');
-const { childEnv, cliModelArgs } = require('./cli.cjs');
+const { childEnv, cliModelArgs, LOGIN_ARGS } = require('./cli.cjs');
 
 function size({ cols, rows }) {
   return Number.isInteger(cols) && cols >= 2 && cols <= 600 &&
@@ -57,6 +57,8 @@ function attachNative(win, host, electron = require('electron'), load = loadPty)
   }
   async function start(data) {
     const shell = data.id === 'powershell';
+    // Sign-in (0.100, Linux and macOS): the CLI's own fixed login command, in the work folder.
+    const login = data.login === true && !shell;
     if (session || host.active || host.lock) return { error: 'Finish the current task first.' };
     const { id } = data;
     if (!['codex', 'claude', 'antigravity', 'grok', 'opencode', 'powershell'].includes(id) || !size(data)) return { error: 'Choose an installed CLI.' };
@@ -64,7 +66,7 @@ function attachNative(win, host, electron = require('electron'), load = loadPty)
     session = owner;
     try {
       const view = host.view();
-      const cwd = view.chat.folder || host.blank;
+      const cwd = login ? host.blank : view.chat.folder || host.blank;
       if (!path.isAbsolute(cwd) || /^[\\/]{2}/.test(cwd) || !(await fs.stat(cwd)).isDirectory()) throw Error();
       // The plain shell (id 'powershell' for every system): PowerShell on Windows, the login shell elsewhere.
       const plain = shell ? require('./platform.cjs').plainShell() : null;
@@ -77,9 +79,9 @@ function attachNative(win, host, electron = require('electron'), load = loadPty)
       const env = { ...(shell ? shellEnv() : childEnv(id, view.configs?.[id]?.effort)), TERM: 'xterm-256color', COLORTERM: 'truecolor' };
       delete env.NO_COLOR;
       // Only persisted, validated options can influence the interactive client.
-      const saved = shell ? undefined : view.configs?.[id];
+      const saved = shell || login ? undefined : view.configs?.[id];
       let args;
-      try { args = shell ? plain.args : saved ? cliModelArgs(id, saved.model, saved.effort) : []; }
+      try { args = shell ? plain.args : login ? [...LOGIN_ARGS[id]] : saved ? cliModelArgs(id, saved.model, saved.effort) : []; }
       catch {
         session = null;
         return { error: 'Check the selected model and reasoning level, then reopen the terminal.' };

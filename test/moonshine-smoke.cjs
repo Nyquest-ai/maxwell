@@ -128,15 +128,22 @@ async function smoke() {
   await wait(500);
   fs.mkdirSync(path.join(root, 'dist', 'preview'), { recursive: true });
   fs.writeFileSync(path.join(root, 'dist', 'preview', 'moonshine-settings.png'), (await web.capturePage()).toPNG());
-  await run('document.querySelector("#voiceEngine").value="windows";invoke("savePrefs")');
-  for (let i = 0; i < 60 && host.db.prefs.voiceEngine !== 'windows'; i++) await wait(50);
-  assert.equal(host.db.prefs.voiceEngine, 'windows');
-  await run('invoke("prefs")');
-  await until('document.querySelector("#voiceEngine")?.value==="windows"', 'saved choice');
-  await run('document.querySelector("#voiceEngine").value="moonshine";invoke("savePrefs")');
-  for (let i = 0; i < 60 && host.db.prefs.voiceEngine !== 'moonshine'; i++) await wait(50);
-  assert.equal(host.db.prefs.voiceEngine, 'moonshine');
-  console.log('PASS · Settings shows the voice engine and model, and saves the choice');
+  if (process.platform === 'win32') {
+    await run('document.querySelector("#voiceEngine").value="windows";invoke("savePrefs")');
+    for (let i = 0; i < 60 && host.db.prefs.voiceEngine !== 'windows'; i++) await wait(50);
+    assert.equal(host.db.prefs.voiceEngine, 'windows');
+    await run('invoke("prefs")');
+    await until('document.querySelector("#voiceEngine")?.value==="windows"', 'saved choice');
+    await run('document.querySelector("#voiceEngine").value="moonshine";invoke("savePrefs")');
+    for (let i = 0; i < 60 && host.db.prefs.voiceEngine !== 'moonshine'; i++) await wait(50);
+    assert.equal(host.db.prefs.voiceEngine, 'moonshine');
+    console.log('PASS · Settings shows the voice engine and model, and saves the choice');
+  } else {
+    // Linux and macOS (0.100): Windows dictation is not offered.
+    assert.deepEqual(await run('[...document.querySelectorAll("#voiceEngine option")].map(o=>o.value)'), ['moonshine']);
+    assert.equal(await run('!!document.querySelector("#startWithWindows")?.closest("label")?.hidden'), true, 'no Start with Windows');
+    console.log('PASS · Settings offers Moonshine only and the model note, with no Start with Windows');
+  }
 
   if (speech) {
     // The real engine in its utility process, loaded from the archive.

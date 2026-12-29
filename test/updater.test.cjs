@@ -13,6 +13,8 @@ const setup = Buffer.from('MZ fake installer bytes');
 const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const sumFile = (bytes, name) => digest(bytes) + '  ' + name + '\r\n';
 const TOKEN = 'github_pat_' + 'A'.repeat(40);
+// These tests are about Windows Setup; on Linux the default is the Linux package (see below).
+const check = options => updater.check({ pattern: updater.SETUP, ...options });
 
 function temp(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gambit-upd-'));
@@ -52,7 +54,7 @@ test('versions, checksum files and settings are validated', () => {
 
 test('a GitHub release is found, downloaded with the token and checked against its checksum', async t => {
   const { fetchImpl, requests, name } = github(t);
-  const found = await updater.check({ prefs: {}, token: TOKEN, current: '0.18.0', fetchImpl });
+  const found = await check({ prefs: {}, token: TOKEN, current: '0.18.0', fetchImpl });
   assert.equal(found.version, '0.19.0');
   assert.equal(found.newer, true);
   assert.equal(found.notes, 'Notes');
@@ -61,22 +63,22 @@ test('a GitHub release is found, downloaded with the token and checked against i
   assert.equal(path.basename(ready.file), name);
   assert.deepEqual(fs.readFileSync(ready.file), setup);
   assert.equal(requests.at(-1).headers.Accept, 'application/octet-stream');
-  assert.equal((await updater.check({ prefs: {}, current: '0.19.0', fetchImpl })).newer, false);
+  assert.equal((await check({ prefs: {}, current: '0.19.0', fetchImpl })).newer, false);
 });
 
 test('a download that does not match its checksum is never saved', async t => {
   const { fetchImpl } = github(t, { sum: sumFile(Buffer.from('different'), 'Gambit-Setup-0.19.0-x64.exe') });
-  const found = await updater.check({ prefs: {}, current: '0.18.0', fetchImpl });
+  const found = await check({ prefs: {}, current: '0.18.0', fetchImpl });
   const dir = temp(t);
   await assert.rejects(updater.download(found, { fetchImpl, tempDir: dir }), /does not match its checksum/);
   assert.deepEqual(fs.readdirSync(dir), []);
 });
 
 test('GitHub errors explain a private repository, a refused token and a release without files', async t => {
-  await assert.rejects(updater.check({ prefs: {}, current: '0.18.0', fetchImpl: github(t, { status: 404 }).fetchImpl, credential: async () => '' }), /could not use the GitHub sign-in on this PC/);
-  await assert.rejects(updater.check({ prefs: {}, token: TOKEN, current: '0.18.0', fetchImpl: github(t, { status: 401 }).fetchImpl }), /refused the token/);
-  await assert.rejects(updater.check({ prefs: {}, current: '0.18.0', fetchImpl: github(t, { assets: [] }).fetchImpl }), /no Maxwell Setup file/);
-  await assert.rejects(updater.check({ prefs: {}, current: '0.18.0',
+  await assert.rejects(check({ prefs: {}, current: '0.18.0', fetchImpl: github(t, { status: 404 }).fetchImpl, credential: async () => '' }), /could not use the GitHub sign-in on this PC/);
+  await assert.rejects(check({ prefs: {}, token: TOKEN, current: '0.18.0', fetchImpl: github(t, { status: 401 }).fetchImpl }), /refused the token/);
+  await assert.rejects(check({ prefs: {}, current: '0.18.0', fetchImpl: github(t, { assets: [] }).fetchImpl }), /no Maxwell Setup file/);
+  await assert.rejects(check({ prefs: {}, current: '0.18.0',
     fetchImpl: github(t, { assets: [{ name: 'Gambit-Setup-0.19.0-x64.exe', url: 'x' }] }).fetchImpl }), /no checksum file/);
 });
 
@@ -92,7 +94,7 @@ test('a private repository uses the git sign-in on this PC without asking, and a
     return new Response(url.endsWith('/2') ? sumFile(setup, name) : setup);
   };
   const credential = async () => { lookups++; return 'git-secret'; };
-  const found = await updater.check({ prefs: {}, current: '0.18.1', fetchImpl, credential });
+  const found = await check({ prefs: {}, current: '0.18.1', fetchImpl, credential });
   assert.equal(found.newer, true);
   assert.deepEqual(seen, ['', 'Bearer git-secret'], 'tries without a sign-in first');
   assert.ok(!JSON.stringify(found).includes('git-secret'), 'the check result never holds the token');
@@ -102,7 +104,7 @@ test('a private repository uses the git sign-in on this PC without asking, and a
   // Public: the first request succeeds and the sign-in is never read.
   const open = github(t);
   let read = false;
-  await updater.check({ prefs: {}, current: '0.18.1', fetchImpl: open.fetchImpl, credential: async () => { read = true; return 'x'; } });
+  await check({ prefs: {}, current: '0.18.1', fetchImpl: open.fetchImpl, credential: async () => { read = true; return 'x'; } });
   assert.equal(read, false);
   assert.equal(open.requests[0].headers.Authorization, undefined);
 });
@@ -116,7 +118,7 @@ test('a release with both Setup names uses the Maxwell one; the Gambit copy is f
     { name: fresh + '.sha256', size: 90, url: 'https://api.github.com/assets/2' }
   ];
   const { fetchImpl } = github(t, { assets, sum: sumFile(setup, fresh) });
-  const found = await updater.check({ prefs: {}, current: '0.47.0', fetchImpl });
+  const found = await check({ prefs: {}, current: '0.47.0', fetchImpl });
   assert.equal(found.name, fresh);
   assert.equal(found.version, '0.48.0');
   const ready = await updater.download(found, { fetchImpl, tempDir: temp(t) });
@@ -141,7 +143,7 @@ test('a folder with both names for one version prefers Nyquest-Maxwell-Setup', a
     fs.writeFileSync(path.join(dir, name), setup);
     fs.writeFileSync(path.join(dir, name + '.sha256'), sumFile(setup, name));
   }
-  const found = await updater.check({ prefs: { update: { source: 'folder', folder: dir } }, current: '0.47.0' });
+  const found = await check({ prefs: { update: { source: 'folder', folder: dir } }, current: '0.47.0' });
   assert.equal(found.name, 'Nyquest-Maxwell-Setup-0.48.0-x64.exe');
 });
 
@@ -155,7 +157,7 @@ test('a folder source picks the newest Setup that has a checksum file', async t 
   write('Gambit-Setup-0.18.10-x64.exe', setup);
   write('Gambit-Setup-0.20.0-x64.exe', Buffer.from('no checksum'), false);
   const prefs = { update: { source: 'folder', folder: dir } };
-  const found = await updater.check({ prefs, current: '0.18.0' });
+  const found = await check({ prefs, current: '0.18.0' });
   assert.equal(found.version, '0.18.10');
   const ready = await updater.download(found, { tempDir: temp(t) });
   assert.deepEqual(fs.readFileSync(ready.file), setup);
@@ -243,7 +245,7 @@ test('from 0.63.0 a release with all three Setup names uses the Maxwell one', as
     { name, size: setup.length, url: 'https://api.github.com/assets/' + (i * 2 + 1) },
     { name: name + '.sha256', size: 90, url: 'https://api.github.com/assets/' + (i * 2 + 2) }]);
   const { fetchImpl } = github(t, { assets, sum: sumFile(setup, names[2]) });
-  const found = await updater.check({ prefs: {}, current: '0.62.0', fetchImpl });
+  const found = await check({ prefs: {}, current: '0.62.0', fetchImpl });
   assert.equal(found.name, 'Maxwell-Setup-0.63.0-x64.exe');
   assert.equal(found.version, '0.63.0');
 });
@@ -298,4 +300,37 @@ test('a background check keeps a verified download of the same version (0.92)', 
   updater.download = async () => { throw Error('offline'); };
   await assert.rejects(host.command('updateDownload'), /offline/);
   assert.equal(host.updating, false);
+});
+
+// Linux port: the .deb for /opt/Maxwell, the .tar.gz for any other folder, saved for the user's installer.
+test('on Linux an installed copy updates from the .deb and a folder copy from the .tar.gz', async t => {
+  assert.equal(updater.copyKind('/opt/Maxwell/maxwell', {}, 'linux'), 'installed');
+  assert.equal(updater.copyKind('/home/pat/Maxwell-0.99.0-linux-x64/maxwell', {}, 'linux'), 'portable');
+  assert.equal(updater.copyKind('/home/pat/maxwell/node_modules/electron/dist/electron', {}, 'linux'), 'source');
+  assert.equal(updater.packageFor('linux', 'installed'), updater.LINUX_DEB);
+  assert.equal(updater.packageFor('linux', 'portable'), updater.LINUX_TAR);
+  assert.equal(updater.packageFor('win32', 'installed'), updater.SETUP);
+  const deb = Buffer.from('!<arch> fake deb'), tar = Buffer.from('fake tar');
+  const assets = [['Maxwell-Setup-1.0.0-x64.exe', setup], ['maxwell_1.0.0_amd64.deb', deb], ['Maxwell-1.0.0-linux-x64.tar.gz', tar]]
+    .flatMap(([name, bytes], i) => [{ name, size: bytes.length, url: 'https://api.github.com/assets/' + (10 + i), bytes }, { name: name + '.sha256', size: 90, url: 'https://api.github.com/assets/' + (20 + i), sum: sumFile(bytes, name) }]);
+  const fetchImpl = async url => {
+    if (url.endsWith('/releases/latest')) return new Response(JSON.stringify({ tag_name: 'v1.0.0', assets: assets.map(({ name, size, url }) => ({ name, size, url })) }));
+    const a = assets.find(x => url === x.url);
+    return a ? new Response(a.bytes || a.sum) : new Response('', { status: 404 });
+  };
+  const viaDeb = await updater.check({ prefs: {}, current: '0.99.0', fetchImpl, pattern: updater.LINUX_DEB });
+  assert.deepEqual([viaDeb.name, viaDeb.version, viaDeb.newer], ['maxwell_1.0.0_amd64.deb', '1.0.0', true]);
+  const ready = await updater.download(viaDeb, { fetchImpl, tempDir: temp(t) });
+  assert.deepEqual(fs.readFileSync(ready.file), deb);
+  const viaTar = await updater.check({ prefs: {}, current: '0.99.0', fetchImpl, pattern: updater.LINUX_TAR });
+  assert.equal(viaTar.name, 'Maxwell-1.0.0-linux-x64.tar.gz');
+  // A release without a Linux package says so.
+  const windowsOnly = async url => url.endsWith('/releases/latest') ? new Response(JSON.stringify({ assets: assets.slice(0, 2).map(({ name, size, url }) => ({ name, size, url })) })) : fetchImpl(url);
+  await assert.rejects(updater.check({ prefs: {}, current: '0.99.0', fetchImpl: windowsOnly, pattern: updater.LINUX_DEB }), /no Maxwell package for Linux/);
+  // Saved in Downloads without replacing a file already there.
+  const downloads = temp(t);
+  const first = updater.saveForInstall(ready.file, downloads), second = updater.saveForInstall(ready.file, downloads);
+  assert.deepEqual([path.basename(first), path.basename(second)], ['maxwell_1.0.0_amd64.deb', 'maxwell_1.0.0_amd64 (1).deb']);
+  const tarReady = await updater.download(viaTar, { fetchImpl, tempDir: temp(t) });
+  assert.equal(path.basename(updater.saveForInstall(tarReady.file, downloads)), 'Maxwell-1.0.0-linux-x64.tar.gz');
 });

@@ -256,4 +256,4 @@ async function convert(name, kind, outputDir, signal) {
   }
 }
 
-module.exports = { probe, convert, FFMPEG_DIGEST: sha256 };
+module.exports = { probe, convert, FFMPEG_DIGEST: sha256, DIGESTS };

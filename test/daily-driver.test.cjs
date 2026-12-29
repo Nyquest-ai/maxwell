@@ -93,7 +93,7 @@ test('desktop shell: the tray keeps Maxwell open on close, the shortcut opens a 
   const host = { db: { prefs: { zoom: 1.25 }, active: 'a', threads: [
       { uuid: 'a', title: 'Open one', updated: 3 }, { uuid: 'b', title: 'Fix & ship', updated: 2 }, { uuid: 'c', title: 'Old', updated: 1, archived: true }] },
     saved: 0, save() { this.saved++; }, busy: uuid => uuid === 'b' };
-  const s = shell.createShell({ electron, win, host, icon: 'x.png', send: (k, v) => sent.push([k, v]) });
+  const s = shell.createShell({ electron, win, host, icon: 'x.png', send: (k, v) => sent.push([k, v]), loginItem: true });
   assert.equal(trays, 1);
   assert.equal(tray.image, 'x.png');
   assert.equal(tray.guid, undefined, 'the fixed GUID only for the installed copy');
