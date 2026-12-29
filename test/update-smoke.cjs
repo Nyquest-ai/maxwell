@@ -29,7 +29,7 @@ const launched=[];let quit=0;
 updater.launchInstaller=async(...args)=>{launched.push(args);};
 updater.copyKind=()=>'installed';
 app.quit=()=>{quit++;};
-const name=mac?'Maxwell-99.0.0-mac-arm64.dmg':linux?'maxwell_99.0.0_amd64.deb':'Gambit-Setup-99.0.0-x64.exe', bytes=Buffer.from('fixture installer');
+const name=mac?'Maxwell-99.0.0-mac-'+process.arch+'.dmg':linux?'maxwell_99.0.0_amd64.deb':'Gambit-Setup-99.0.0-x64.exe', bytes=Buffer.from('fixture installer');
 fs.writeFileSync(path.join(share,name),bytes);
 fs.writeFileSync(path.join(share,name+'.sha256'),crypto.createHash('sha256').update(bytes).digest('hex')+'  '+name+'\r\n');
 cli.listModels = async ({id}) => cli.fallbackModels(id);

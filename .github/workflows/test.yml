@@ -61,8 +61,9 @@ jobs:
         run: npm test
 
   mac:
-    # macOS on Apple silicon (1.0): the same check and unit tests.
-    runs-on: macos-15
+    # macOS (1.0): the same check and unit tests, on Intel. GitHub's Apple silicon Macs are often
+    # unavailable; the release workflow also tests on them when it can.
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

@@ -19,7 +19,7 @@
 
 ![Maxwell: the home screen, with conversations on the left and assistants on the right](docs/screenshots/home.png)
 
-Maxwell 0.99.0 is a local Windows x64 app, with [Linux x64](LINUX.md) and [macOS on Apple silicon](MAC.md) versions on the way, free and open source under the Apache License 2.0. It uses the assistants you already have: the coding CLIs installed on your PC, API keys you add, and the websites you sign in to. Your chats stay on your PC in a profile encrypted by Windows. Each release is built and published from this repository by GitHub Actions; releases are not code-signed yet (see the [code signing policy](#code-signing-policy)).
+Maxwell 0.99.0 is a local Windows x64 app, with [Linux x64](LINUX.md) and [macOS](MAC.md) (Apple silicon and Intel) versions on the way, free and open source under the Apache License 2.0. It uses the assistants you already have: the coding CLIs installed on your PC, API keys you add, and the websites you sign in to. Your chats stay on your PC in a profile encrypted by Windows. Each release is built and published from this repository by GitHub Actions; releases are not code-signed yet (see the [code signing policy](#code-signing-policy)).
 
 > **Now simply Maxwell.** Gambit became Nyquest Maxwell in 0.48.0 and is Maxwell from 0.63.0. Same app: updating keeps your chats, settings, projects and shortcuts. See [Coming from Gambit or Nyquest Maxwell](#coming-from-gambit-or-nyquest-maxwell).
 
@@ -107,7 +107,7 @@ Download `maxwell_<version>_amd64.deb` (Ubuntu, Debian) or `Maxwell-<version>-li
 
 ### macOS
 
-Download `Maxwell-<version>-mac-arm64.dmg` (Apple silicon) and its `.sha256` file, open it and drag Maxwell to Applications. The Mac version is not yet signed with an Apple Developer ID, so the first time choose **Open Anyway** in **System Settings → Privacy & Security**. See [Maxwell on macOS](MAC.md).
+Download `Maxwell-<version>-mac-arm64.dmg` (Apple silicon) or `Maxwell-<version>-mac-x64.dmg` (Intel, and Apple silicon through Rosetta when a release has no arm64 image) and its `.sha256` file, open it and drag Maxwell to Applications. The Mac version is not yet signed with an Apple Developer ID, so the first time choose **Open Anyway** in **System Settings → Privacy & Security**. See [Maxwell on macOS](MAC.md).
 
 ### Coming from Gambit or Nyquest Maxwell
 

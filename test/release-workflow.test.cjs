@@ -20,7 +20,7 @@ test('the workflow runs on v* tags and by hand, and only a pushed tag publishes'
   assert.match(yml, /on:\n\s+push:\n\s+tags: \['v\*'\]\n\s+workflow_dispatch:/);
   assert.match(yml, /^permissions:\n\s+contents: read$/m);
   const publish = yml.slice(yml.indexOf('\n  publish:'));
-  assert.match(publish, /if: github\.event_name == 'push' && github\.ref_type == 'tag'/);
+  assert.match(publish, /if: >-\n\s+always\(\) && github\.event_name == 'push' && github\.ref_type == 'tag' &&/);
   assert.match(publish, /contents: write/);
   assert.equal(yml.match(/contents: write/g).length, 1, 'only the publish job can write');
   assert.match(yml, /GITHUB_REF_NAME -ne "v\$v"/, 'the tag must match package.json');
@@ -103,7 +103,8 @@ test('the Linux job (1.0) runs the full verify, then packages that build, and pu
   assert.match(linux, /npm run verify/);
   assert.match(linux, /tools\/build-linux\.cjs --package-only/, 'the packages are the build verify tested');
   assert.match(linux, /XDG_CURRENT_DESKTOP: GNOME/, 'a real keyring, not the plain-text fallback');
-  assert.match(publish, /needs: \[build, linux, mac\]/);
+  assert.match(publish, /needs: \[build, linux, mac, mac-arm\]/);
+  assert.match(publish, /needs\.linux\.result == 'success'/, 'Linux must pass');
   assert.match(publish, /name: maxwell-linux-\$\{\{ needs\.build\.outputs\.version \}\}/);
   // The Linux FFmpeg the job installs is the one the app checks.
   const { DIGESTS } = require('../src/media-reader.cjs');
@@ -126,24 +127,38 @@ test('the Linux checksum files end with a plain newline and name the package the
   assert.throws(() => writeChecksum(dir, 'maxwell_0.0.1_amd64.deb'), /build-linux\.cjs --package/);
 });
 
-test('the macOS job (1.0) runs the full verify on Apple silicon, packages that app, and a tag builds every system', () => {
-  const mac = yml.slice(yml.indexOf('\n  mac:'), yml.indexOf('\n  publish:'));
+test('the macOS jobs (1.0) run the full verify on Intel and Apple silicon, package that app, and a tag builds every system', () => {
+  const mac = fs.readFileSync(path.join(root, '.github', 'workflows', 'mac.yml'), 'utf8');
+  const jobs = yml.slice(yml.indexOf('\n  mac:'), yml.indexOf('\n  publish:'));
+  const intel = jobs.slice(0, jobs.indexOf('\n  mac-arm:')), arm = jobs.slice(jobs.indexOf('\n  mac-arm:'));
   const publish = yml.slice(yml.indexOf('\n  publish:'));
-  assert.match(mac, /runs-on: macos-15\n/, 'Apple silicon');
-  assert.doesNotMatch(mac, /secrets\.|contents: write/, 'the macOS job reads no secrets and cannot write');
+  assert.match(mac, /on:\n\s+workflow_call:/);
+  assert.match(mac, /runs-on: \$\{\{ inputs\.runner \}\}/);
+  assert.match(intel, /uses: \.\/\.github\/workflows\/mac\.yml[\s\S]*runner: macos-15-intel\n\s+arch: x64/, 'Intel');
+  assert.match(arm, /uses: \.\/\.github\/workflows\/mac\.yml[\s\S]*runner: macos-15\n\s+arch: arm64/, 'Apple silicon');
+  assert.match(mac, /if \[ "\$a" != "\$ARCH" \]/, 'the runner must be the kind of Mac asked for');
+  for (const text of [mac, jobs]) assert.doesNotMatch(text, /secrets\.|contents: write/, 'the macOS jobs read no secrets and cannot write');
+  // Intel must pass; Apple silicon must not fail, and its image is added only when it passed.
+  assert.match(publish, /needs: \[build, linux, mac, mac-arm\]/);
+  assert.match(publish, /needs\.mac\.result == 'success' && needs\.mac-arm\.result != 'failure'/);
+  assert.match(publish, /needs\.build\.result == 'success' && needs\.linux\.result == 'success'/);
+  assert.match(publish, /if: needs\.mac-arm\.result == 'success'\n\s+with:\n\s+name: maxwell-mac-arm64-/);
+  assert.match(mac, /- name: Verify on macOS[^\n]*\n(?:\s+#[^\n]*\n)*\s+timeout-minutes: 90\n/, 'a verify that runs out of time fails rather than being cancelled');
   const at = name => mac.indexOf('- name: ' + name);
   assert.ok(at('Verify on macOS') > 0 && at('Verify on macOS') < at('macOS disk image') && at('macOS disk image') < at('macOS checksum'));
   assert.match(mac, /tools\/build-mac\.cjs --package-only/);
   assert.match(mac, /release-checksum\.cjs \$\{\{ steps\.version\.outputs\.version \}\} --mac/);
-  assert.match(publish, /name: maxwell-mac-\$\{\{ needs\.build\.outputs\.version \}\}/);
+  assert.match(publish, /name: maxwell-mac-x64-\$\{\{ needs\.build\.outputs\.version \}\}/);
+  assert.match(mac, /name: maxwell-mac-\$\{\{ inputs\.arch \}\}-\$\{\{ steps\.version\.outputs\.version \}\}/);
   const { DIGESTS } = require('../src/media-reader.cjs');
-  assert.ok(mac.includes("'" + DIGESTS.darwin + "'"), 'the reviewed macOS FFmpeg');
-  // A dry run may pick systems; a pushed tag (not workflow_dispatch) always runs all three.
-  for (const job of ['build', 'linux', 'mac']) {
-    const text = yml.slice(yml.indexOf('\n  ' + job + ':'));
-    assert.match(text.split('\n    steps:')[0], new RegExp("if: github\\.event_name != 'workflow_dispatch' \\|\\| contains\\(inputs\\.systems, '" + (job === 'build' ? 'windows' : job) + "'\\)"), job);
+  assert.ok(mac.includes("arm64) want='" + DIGESTS['darwin-arm64'] + "'"), 'the reviewed Apple silicon FFmpeg');
+  assert.ok(mac.includes("x64) want='" + DIGESTS['darwin-x64'] + "'"), 'the reviewed Intel FFmpeg');
+  // A dry run may pick systems; a pushed tag (not workflow_dispatch) always runs every one.
+  for (const [job, system] of [['build', 'windows'], ['linux', 'linux'], ['mac', 'mac-intel'], ['mac-arm', 'mac-arm']]) {
+    const text = yml.slice(yml.indexOf('\n  ' + job + ':\n'));
+    assert.match(text.split(/\n {4}(?:steps|uses):/)[0], new RegExp("if: github\\.event_name != 'workflow_dispatch' \\|\\| contains\\(inputs\\.systems, '" + system + "'\\)"), job);
   }
-  assert.match(yml, /default: windows,linux,mac/);
-  const names = require('../tools/release-names.cjs').macNames('9.9.9');
-  assert.ok(require('../src/updater.cjs').MAC_DMG.test(names[0]));
+  assert.match(yml, /default: windows,linux,mac-intel,mac-arm/);
+  const updater = require('../src/updater.cjs'), names = require('../tools/release-names.cjs');
+  assert.ok(updater.MAC_DMG.test(names.macName('9.9.9', 'arm64')) && updater.MAC_DMG_X64.test(names.macName('9.9.9', 'x64')));
 });

@@ -335,17 +335,24 @@ test('on Linux an installed copy updates from the .deb and a folder copy from th
   assert.equal(path.basename(updater.saveForInstall(tarReady.file, downloads)), 'Maxwell-1.0.0-linux-x64.tar.gz');
 });
 
-test('on macOS every copy updates from the Apple silicon disk image (1.0)', async t => {
+test('on macOS each copy updates from the disk image for its own kind of Mac (1.0)', async t => {
   assert.equal(updater.copyKind('/Applications/Maxwell.app/Contents/MacOS/Maxwell', {}, 'darwin'), 'installed');
   assert.equal(updater.copyKind('/Users/pat/Downloads/Maxwell.app/Contents/MacOS/Maxwell', {}, 'darwin'), 'portable');
   assert.equal(updater.copyKind('/Users/pat/maxwell/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron', {}, 'darwin'), 'source');
-  assert.equal(updater.packageFor('darwin', 'installed'), updater.MAC_DMG);
-  assert.equal(updater.packageFor('darwin', 'portable'), updater.MAC_DMG);
+  assert.equal(updater.packageFor('darwin', 'installed', 'arm64'), updater.MAC_DMG);
+  assert.equal(updater.packageFor('darwin', 'portable', 'arm64'), updater.MAC_DMG);
+  // Intel, and the Intel build under Rosetta on Apple silicon (process.arch is x64 there).
+  assert.equal(updater.packageFor('darwin', 'installed', 'x64'), updater.MAC_DMG_X64);
+  assert.equal(updater.packageFor('darwin', 'portable', 'x64'), updater.MAC_DMG_X64);
   const names = require('../tools/release-names.cjs');
-  assert.ok(updater.MAC_DMG.test(names.macNames('1.0.0')[0]));
+  assert.deepEqual(names.macNames('1.0.0'), ['Maxwell-1.0.0-mac-arm64.dmg', 'Maxwell-1.0.0-mac-x64.dmg']);
+  assert.ok(updater.MAC_DMG.test(names.macName('1.0.0', 'arm64')) && !updater.MAC_DMG.test(names.macName('1.0.0', 'x64')));
+  assert.ok(updater.MAC_DMG_X64.test(names.macName('1.0.0', 'x64')) && !updater.MAC_DMG_X64.test(names.macName('1.0.0', 'arm64')));
   assert.equal(updater.versionOf('Maxwell-1.0.0-mac-arm64.dmg'), '1.0.0');
+  assert.equal(updater.versionOf('Maxwell-1.0.0-mac-x64.dmg'), '1.0.0');
   const dmg = Buffer.from('fake dmg');
-  const assets = [['Maxwell-Setup-1.0.0-x64.exe', setup], ['Maxwell-1.0.0-mac-arm64.dmg', dmg]]
+  const intel = Buffer.from('fake intel dmg');
+  const assets = [['Maxwell-Setup-1.0.0-x64.exe', setup], ['Maxwell-1.0.0-mac-arm64.dmg', dmg], ['Maxwell-1.0.0-mac-x64.dmg', intel]]
     .flatMap(([name, bytes], i) => [{ name, size: bytes.length, url: 'https://api.github.com/assets/' + (30 + i), bytes }, { name: name + '.sha256', size: 90, url: 'https://api.github.com/assets/' + (40 + i), sum: sumFile(bytes, name) }]);
   const fetchImpl = async url => {
     if (url.endsWith('/releases/latest')) return new Response(JSON.stringify({ tag_name: 'v1.0.0', assets: assets.map(({ name, size, url }) => ({ name, size, url })) }));
@@ -355,6 +362,13 @@ test('on macOS every copy updates from the Apple silicon disk image (1.0)', asyn
   const found = await updater.check({ prefs: {}, current: '0.99.0', fetchImpl, pattern: updater.MAC_DMG });
   assert.deepEqual([found.name, found.newer], ['Maxwell-1.0.0-mac-arm64.dmg', true]);
   assert.deepEqual(fs.readFileSync((await updater.download(found, { fetchImpl, tempDir: temp(t) })).file), dmg);
+  const onIntel = await updater.check({ prefs: {}, current: '0.99.0', fetchImpl, pattern: updater.MAC_DMG_X64 });
+  assert.equal(onIntel.name, 'Maxwell-1.0.0-mac-x64.dmg');
+  assert.deepEqual(fs.readFileSync((await updater.download(onIntel, { fetchImpl, tempDir: temp(t) })).file), intel);
   const windowsOnly = async url => url.endsWith('/releases/latest') ? new Response(JSON.stringify({ assets: assets.slice(0, 2).map(({ name, size, url }) => ({ name, size, url })) })) : fetchImpl(url);
-  await assert.rejects(updater.check({ prefs: {}, current: '0.99.0', fetchImpl: windowsOnly, pattern: updater.MAC_DMG }), /no Maxwell package for macOS/);
+  await assert.rejects(updater.check({ prefs: {}, current: '0.99.0', fetchImpl: windowsOnly, pattern: updater.MAC_DMG }), /no Maxwell package for macOS on Apple silicon/);
+  // A release without the Apple silicon image (no arm64 runner took the job) has nothing for those copies.
+  const intelOnly = async url => url.endsWith('/releases/latest') ? new Response(JSON.stringify({ assets: [...assets.slice(0, 2), ...assets.slice(4)].map(({ name, size, url }) => ({ name, size, url })) })) : fetchImpl(url);
+  await assert.rejects(updater.check({ prefs: {}, current: '0.99.0', fetchImpl: intelOnly, pattern: updater.MAC_DMG }), /no Maxwell package for macOS on Apple silicon/);
+  assert.equal((await updater.check({ prefs: {}, current: '0.99.0', fetchImpl: intelOnly, pattern: updater.MAC_DMG_X64 })).name, 'Maxwell-1.0.0-mac-x64.dmg');
 });

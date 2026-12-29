@@ -17,16 +17,19 @@ const SETUP = /^(?:Maxwell|Nyquest-Maxwell|Gambit)-Setup-(\d+)\.(\d+)\.(\d+)-x64
 const LINUX_DEB = /^maxwell_(\d+)\.(\d+)\.(\d+)_amd64\.deb$/;
 const LINUX_TAR = /^Maxwell-(\d+)\.(\d+)\.(\d+)-linux-x64\.tar\.gz$/;
 const LINUX_INSTALL = '/opt/Maxwell/maxwell';
-// macOS (1.0): one disk image for Apple silicon; the installed copy is in /Applications.
+// macOS (1.0): a disk image for Apple silicon and one for Intel Macs; the installed copy is in
+// /Applications. Each copy updates from its own kind. The Intel build on an Apple silicon Mac
+// runs under Rosetta, where process.arch is x64, so it stays on the Intel build.
 const MAC_DMG = /^Maxwell-(\d+)\.(\d+)\.(\d+)-mac-arm64\.dmg$/;
+const MAC_DMG_X64 = /^Maxwell-(\d+)\.(\d+)\.(\d+)-mac-x64\.dmg$/;
 const MAC_INSTALL = '/Applications/Maxwell.app/Contents/MacOS/Maxwell';
-const PACKAGES = [SETUP, LINUX_DEB, LINUX_TAR, MAC_DMG];
-const systemOf = pattern => (pattern === MAC_DMG ? 'macOS' : 'Linux');
+const PACKAGES = [SETUP, LINUX_DEB, LINUX_TAR, MAC_DMG, MAC_DMG_X64];
+const systemOf = pattern => (pattern === MAC_DMG ? 'macOS on Apple silicon' : pattern === MAC_DMG_X64 ? 'macOS on Intel' : 'Linux');
 // The release file this copy of Maxwell updates from. Through the exports, so a
 // smoke test that stands in for copyKind gets the matching package.
-function packageFor(platform = process.platform, kind = module.exports.copyKind(process.execPath, process.env, platform)) {
+function packageFor(platform = process.platform, kind = module.exports.copyKind(process.execPath, process.env, platform), arch = process.arch) {
   if (platform === 'linux') return kind === 'installed' ? LINUX_DEB : LINUX_TAR;
-  if (platform === 'darwin') return MAC_DMG;
+  if (platform === 'darwin') return arch === 'x64' ? MAC_DMG_X64 : MAC_DMG;
   return SETUP;
 }
 const rank = name => name.startsWith('Maxwell-') ? 2 : name.startsWith('Nyquest-Maxwell-') ? 1 : 0;
@@ -293,4 +296,4 @@ function saveForInstall(file, downloads) {
   throw Error('Could not save the update in ' + downloads + '.');
 }
 
-module.exports = { packageFor, saveForInstall, SETUP, LINUX_DEB, LINUX_TAR, MAC_DMG, moveFormerRepo, FORMER_REPOS, updateResult, copyKind, compare, checksum, settings, checkSettings, check, download, launchInstaller, versionOf, TOKEN, REPO, DEFAULT_REPO };
+module.exports = { packageFor, saveForInstall, SETUP, LINUX_DEB, LINUX_TAR, MAC_DMG, MAC_DMG_X64, moveFormerRepo, FORMER_REPOS, updateResult, copyKind, compare, checksum, settings, checkSettings, check, download, launchInstaller, versionOf, TOKEN, REPO, DEFAULT_REPO };

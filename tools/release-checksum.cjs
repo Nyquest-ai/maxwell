@@ -4,7 +4,8 @@
 // publish-release.cjs and Maxwell's updater check (0.70.0). With --linux, the
 // same for the .deb and .tar.gz from tools/build-linux.cjs --package (1.0).
 //
-// --mac does the macOS disk image from tools/build-mac.cjs --package (1.0).
+// --mac does the macOS disk images from tools/build-mac.cjs --package (1.0): whichever of the
+// Apple silicon and Intel images is in dist/release, each built on its own kind of Mac.
 //
 //   node tools/release-checksum.cjs [version] [--linux | --mac]
 const crypto = require('node:crypto');
@@ -25,6 +26,7 @@ if (require.main === module) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error('Give a version such as 0.70.0.');
   const names = require('./release-names.cjs'), dir = path.resolve(__dirname, '..', 'dist', 'release');
   // Linux and macOS files end with a plain newline, as sha256sum -c and shasum -c expect.
-  for (const name of linux ? names.linuxNames(version) : mac ? names.macNames(version) : [names.setupName(version)]) console.log(writeChecksum(dir, name, linux || mac ? '\n' : '\r\n') + '  ' + name);
+  const macs = names.macNames(version).filter(name => fs.existsSync(path.join(dir, name)));
+  for (const name of linux ? names.linuxNames(version) : mac ? (macs.length ? macs : [names.macName(version, process.arch)]) : [names.setupName(version)]) console.log(writeChecksum(dir, name, linux || mac ? '\n' : '\r\n') + '  ' + name);
 }
 module.exports = { writeChecksum };

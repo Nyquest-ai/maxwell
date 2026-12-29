@@ -1,8 +1,10 @@
 'use strict';
-// macOS build for Apple silicon (1.0). Run on a Mac (or a GitHub macos-15 runner) after npm ci:
+// macOS build (1.0), for the kind of Mac it runs on: Apple silicon (arm64, a GitHub macos-15
+// runner) or Intel (x64, a macos-15-intel runner). Run on that Mac after npm ci, which fetches
+// Electron and compiles node-pty for it:
 //
 //   node tools/build-mac.cjs                 dist/Maxwell/Maxwell.app
-//   node tools/build-mac.cjs --package       also dist/release/Maxwell-<version>-mac-arm64.dmg
+//   node tools/build-mac.cjs --package       also dist/release/Maxwell-<version>-mac-<arm64|x64>.dmg
 //   node tools/build-mac.cjs --package-only  just the disk image, from the app already built
 //                                            (and tested by verify)
 //
@@ -10,7 +12,7 @@
 // and the same fuses as Maxwell.exe, including embedded ASAR integrity: Info.plist records
 // the app.asar header hash and Electron refuses a changed archive. The terminal runtime is
 // node-pty compiled here (tools/build-linux.cjs terminal()), kept in Contents/Resources.
-// The app is signed ad hoc, which Apple silicon requires to run anything. It is not signed
+// The app is signed ad hoc, which Apple silicon requires to run anything (and Intel Macs accept). It is not signed
 // with a Developer ID or notarized, so macOS asks before the first start (see MAC.md).
 const fs = require('node:fs');
 const os = require('node:os');
@@ -53,7 +55,7 @@ function icon(target) {
 
 async function build() {
   assert.equal(process.platform, 'darwin', 'Run the macOS build on a Mac.');
-  assert.equal(process.arch, 'arm64', 'The macOS build is for Apple silicon. Run it on an arm64 Mac.');
+  assert(require('./release-names.cjs').MAC_ARCHES.includes(process.arch), 'The macOS build is for arm64 or x64 Macs, not ' + process.arch + '.');
   const electronApp = path.resolve(runtime, '..', '..', '..');
   assert(electronApp.endsWith('.app') && fs.existsSync(path.join(electronApp, FRAMEWORK)), 'Requires Electron for macOS. Run node node_modules/electron/install.js.');
   directory(dist);
@@ -93,7 +95,7 @@ async function build() {
     run('codesign', ['--verify', '--deep', '--strict', bundle]);
     // The packaged UI tests read dist/Maxwell/resources/app.asar on every system.
     fs.symlinkSync(path.join('Maxwell.app', 'Contents', 'Resources'), path.join(out, 'resources'));
-    console.log(`Maxwell ${manifest.version} for macOS arm64 (signed ad hoc) built at ${bundle}.`);
+    console.log(`Maxwell ${manifest.version} for macOS ${process.arch} (signed ad hoc) built at ${bundle}.`);
   } finally {
     assert(path.basename(stage).startsWith('.relay-build-'));
     fs.rmSync(stage, { recursive: true, force: true });
@@ -105,7 +107,7 @@ async function build() {
 function packages() {
   const release = path.join(dist, 'release');
   fs.mkdirSync(release, { recursive: true });
-  const [name] = require('./release-names.cjs').macNames(manifest.version);
+  const name = require('./release-names.cjs').macName(manifest.version, process.arch);
   const target = path.join(release, name);
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'maxwell-dmg-'));
   try {
