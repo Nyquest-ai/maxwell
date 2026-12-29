@@ -11,6 +11,7 @@
 <p align="center">
   <a href="https://github.com/Nyquest-ai/maxwell/releases/latest"><b>Download for Windows</b></a> ·
   <a href="LINUX.md"><b>Linux</b></a> ·
+  <a href="MAC.md"><b>macOS</b></a> ·
   <a href="docs/GUIDE.md">User guide</a> ·
   <a href="docs/CHANGELOG.md">What's new</a> ·
   <a href="SECURITY.md">Security</a>
@@ -18,7 +19,7 @@
 
 ![Maxwell: the home screen, with conversations on the left and assistants on the right](docs/screenshots/home.png)
 
-Maxwell 0.99.0 is a local Windows x64 app, with a [Linux x64 version](LINUX.md) on the way, free and open source under the Apache License 2.0. It uses the assistants you already have: the coding CLIs installed on your PC, API keys you add, and the websites you sign in to. Your chats stay on your PC in a profile encrypted by Windows. Each release is built and published from this repository by GitHub Actions; releases are not code-signed yet (see the [code signing policy](#code-signing-policy)).
+Maxwell 0.99.0 is a local Windows x64 app, with [Linux x64](LINUX.md) and [macOS on Apple silicon](MAC.md) versions on the way, free and open source under the Apache License 2.0. It uses the assistants you already have: the coding CLIs installed on your PC, API keys you add, and the websites you sign in to. Your chats stay on your PC in a profile encrypted by Windows. Each release is built and published from this repository by GitHub Actions; releases are not code-signed yet (see the [code signing policy](#code-signing-policy)).
 
 > **Now simply Maxwell.** Gambit became Nyquest Maxwell in 0.48.0 and is Maxwell from 0.63.0. Same app: updating keeps your chats, settings, projects and shortcuts. See [Coming from Gambit or Nyquest Maxwell](#coming-from-gambit-or-nyquest-maxwell).
 
@@ -104,6 +105,10 @@ Maxwell checks for updates when it starts. When one is ready, choose **Update no
 
 Download `maxwell_<version>_amd64.deb` (Ubuntu, Debian) or `Maxwell-<version>-linux-x64.tar.gz` and its `.sha256` file, then `sudo apt install ./maxwell_<version>_amd64.deb`. Maxwell on Linux needs a desktop keyring (GNOME Keyring or KWallet). See [Maxwell on Linux](LINUX.md) for install, sign-in, updates and what is Windows only.
 
+### macOS
+
+Download `Maxwell-<version>-mac-arm64.dmg` (Apple silicon) and its `.sha256` file, open it and drag Maxwell to Applications. The Mac version is not yet signed with an Apple Developer ID, so the first time choose **Open Anyway** in **System Settings → Privacy & Security**. See [Maxwell on macOS](MAC.md).
+
 ### Coming from Gambit or Nyquest Maxwell
 
 Gambit 0.47.0 and earlier find this release under **Settings → Updates** as usual, because each release also includes a `Gambit-Setup-<version>-x64.exe` copy of the same installer. Nyquest Maxwell 0.48.0 to 0.62.0 find it the same way through a `Nyquest-Maxwell-Setup-<version>-x64.exe` copy. From 0.63.0 Maxwell is Maxwell all the way down. The first update moves the app from `%LOCALAPPDATA%\Programs\Gambit` (`Gambit.exe`) to `%LOCALAPPDATA%\Programs\Maxwell` (`Maxwell.exe`), keeps the previous app in `%LOCALAPPDATA%\Maxwell Backups`, replaces your Gambit or Nyquest Maxwell shortcuts with Maxwell ones and opens Maxwell again. On its first start Maxwell moves its profile from `%APPDATA%\RelayWorkspace` to `%APPDATA%\Maxwell` and leaves a link at the old path. Your chats, settings and keys come along. A taskbar pin of the old app stops working, so pin Maxwell again. Folders with your own files stay where they are: an existing `Documents\Gambit Projects` and `Downloads\Gambit` keep being used, and new installs get `Maxwell Projects` and `Downloads\Maxwell`.
@@ -115,6 +120,7 @@ Gambit 0.47.0 and earlier find this release under **Settings → Updates** as us
 | [User guide](docs/GUIDE.md) | Every feature, step by step |
 | [What's new](docs/CHANGELOG.md) | Highlights of each release |
 | [Windows setup](SETUP.md) | Building from source, optional tools and tests |
+| [Maxwell on macOS](MAC.md) | Install, first start, sign-in and updates on a Mac; building and testing there |
 | [Maxwell on Linux](LINUX.md) | Install, keyring, sign-in and updates on Linux; building and testing there |
 | [Projects and swarms](PROJECTS-AND-SWARMS.md) | Shared projects, swarm presets and branches |
 | [Plugins & MCP](EXTENSIONS.md) | MCP servers, tool sharing and review |
@@ -123,7 +129,7 @@ Gambit 0.47.0 and earlier find this release under **Settings → Updates** as us
 
 ## Storage and privacy
 
-Your chats, settings and keys are stored on this PC in `%APPDATA%\Maxwell\relay-v1.bin`, encrypted with your Windows account, with three backups beside it. On Linux they are in `~/.config/Maxwell`, encrypted with your desktop keyring. Hosted assistants process what you send them on their own servers. See the [user guide](docs/GUIDE.md#storage-and-privacy) for details.
+Your chats, settings and keys are stored on this PC in `%APPDATA%\Maxwell\relay-v1.bin`, encrypted with your Windows account, with three backups beside it. On Linux they are in `~/.config/Maxwell`, encrypted with your desktop keyring; on a Mac in `~/Library/Application Support/Maxwell`, encrypted with a key in your login keychain. Hosted assistants process what you send them on their own servers. See the [user guide](docs/GUIDE.md#storage-and-privacy) for details.
 
 ### Privacy statement
 
