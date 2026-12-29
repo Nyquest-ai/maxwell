@@ -15,8 +15,7 @@ const office = require('./office-reader.cjs');
 const VIEWER = new Set(['pdf','html','htm','xhtml','svg']);
 const MiB = 1048576, pageBytes = 128*1024;
 const denied = /^(?:\.env(?:\.|$)|id_(?:rsa|ed25519|ecdsa|dsa)(?:\.|$)|\.netrc$|\.npmrc$|credentials(?:\.|$))|\.(?:pem|pfx|key|p12|kdbx|dpapi|jks|ppk|keystore)$/i;
-const packaged = path.basename(path.dirname(__dirname)) === 'app.asar';
-const docs = path.resolve(__dirname, packaged ? '../../../../tools/gambit-docs' : '../dist/tools/gambit-docs');
+const docs = path.join(require('./platform.cjs').addonRoot(__dirname), 'tools', 'gambit-docs');
 // Codex's Python on Windows; the system's Python 3 on Linux and macOS (the reader still requires 3.12).
 const defaultPython = process.platform === 'win32' ? path.join(os.homedir(),'.cache','codex-runtimes','codex-primary-runtime','dependencies','python','python.exe') : '/usr/bin/python3';
 const showName = value => value.replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,'�').slice(0,240);

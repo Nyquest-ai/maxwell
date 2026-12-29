@@ -7,8 +7,7 @@ const { spawn } = require('node:child_process');
 
 // The only executable accepted is the reviewed static Windows build next to
 // this installation. No search of PATH, the media directory or user settings.
-const packaged = path.basename(path.dirname(__dirname)) === 'app.asar';
-const executable = path.join(__dirname, packaged ? '../../../..' : '../dist', 'tools/gambit-media/ffmpeg' + (process.platform === 'win32' ? '.exe' : ''));
+const executable = path.join(require('./platform.cjs').addonRoot(__dirname), 'tools/gambit-media/ffmpeg' + (process.platform === 'win32' ? '.exe' : ''));
 // The reviewed FFmpeg 9.0.2 from imageio-ffmpeg 0.8.2, for each system (Linux port: the manylinux_2_28 x86_64 wheel).
 const DIGESTS = { win32: '3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec', linux: '0d709a0bed1a43f24cd2c420878c63afea4580671b6949ad19ed124572f3bc3d',
   // macOS (1.0): ffmpeg-macos-aarch64-v9.0 from the macosx_12_0_arm64 wheel for Apple silicon,

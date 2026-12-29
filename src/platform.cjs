@@ -125,7 +125,18 @@ function passwordStore({ platform: p = PLATFORM, env = process.env, argv = proce
   return /kde/i.test(String(env.XDG_CURRENT_DESKTOP || '') + ':' + String(env.DESKTOP_SESSION || '')) ? '' : 'gnome-libsecret';
 }
 
+// The folder with the optional add-ons (tools/gambit-media, tools/gambit-docs): beside the
+// app's own folder, as dist/tools is beside dist/Maxwell. From src inside app.asar that is four
+// folders up on Windows and Linux (<folder>/resources/app.asar/src) and six on macOS, where
+// the archive is inside the bundle (<folder>/Maxwell.app/Contents/Resources/app.asar/src).
+// From a source checkout it is dist.
+function addonRoot(srcDir, p = PLATFORM) {
+  const ps = pathOf(p);
+  if (ps.basename(ps.dirname(srcDir)) !== 'app.asar') return ps.resolve(srcDir, '..', 'dist');
+  return ps.resolve(srcDir, ...Array(p === 'darwin' ? 6 : 4).fill('..'));
+}
+
 // The words for those folders in a refusal.
 const systemWords = (p = PLATFORM) => (p === 'win32' ? 'Windows, program or app-settings folders' : 'system, program or app-settings folders');
 
-module.exports = { PLATFORM, windows, mac, linux, caseless, folderKey, within, group, stopTree, protectedFolders, systemWords, userBinDirs, withUserPath, plainShell, passwordStore };
+module.exports = { PLATFORM, windows, mac, linux, caseless, folderKey, within, group, stopTree, protectedFolders, systemWords, userBinDirs, withUserPath, plainShell, passwordStore, addonRoot };

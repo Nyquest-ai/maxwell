@@ -32,6 +32,10 @@ function toneWav(file) {
 const audioFile = speech || toneWav(path.join(profile, 'tone.wav'));
 app.commandLine.appendSwitch('use-fake-device-for-media-stream');
 app.commandLine.appendSwitch('use-file-for-fake-audio-capture', audioFile);
+// macOS sandboxes the audio service, which then cannot read the WAV file and the fake
+// microphone stays silent. Only this test, only there: the microphone page and its IPC are
+// what is tested, not the sandbox.
+if (process.platform === 'darwin') app.commandLine.appendSwitch('no-sandbox');
 require(path.join(src, 'file-window.cjs')).registerScheme();
 
 const { Host } = require(path.join(src, 'host.cjs'));

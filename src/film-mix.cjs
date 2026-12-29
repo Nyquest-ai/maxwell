@@ -7,8 +7,7 @@ const { createHash } = require('node:crypto');
 const path = require('node:path');
 const os = require('node:os');
 const { detect } = require('./file-detect.cjs');
-const packaged = path.basename(path.dirname(__dirname)) === 'app.asar';
-const exe = path.join(__dirname,packaged?'../../../..':'../dist','tools/gambit-media/ffmpeg'+(process.platform==='win32'?'.exe':''));
+const exe = path.join(require('./platform.cjs').addonRoot(__dirname),'tools/gambit-media/ffmpeg'+(process.platform==='win32'?'.exe':''));
 const digest = require('./media-reader.cjs').FFMPEG_DIGEST;
 const maxBytes = 64*1024*1024;
 const modes = new Map([['mp4','mov'],['webm','matroska'],['mp3','mp3'],['m4a','mov'],

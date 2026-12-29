@@ -280,6 +280,9 @@ async function run() {
   session.fromPartition(PARTITION).webRequest.onBeforeRequest({ urls: ['https://duckduckgo.com/*'] }, (details, done) => { searched = details.url; done({ cancel: true }); });
   await go('maxwell smoke words');
   await barUntil(() => searched === 'https://duckduckgo.com/?q=maxwell%20smoke%20words', 'search');
+  // Let the stopped load finish failing first: on macOS its failure can arrive after the next
+  // loadURL starts, and loadURL then rejects with it.
+  await barUntil(() => !view.isLoading(), 'stopped search finished');
   session.fromPartition(PARTITION).webRequest.onBeforeRequest(null);
   await view.loadURL(base + '/');
   await go('javascript:alert(1)');

@@ -72,3 +72,13 @@ test('Linux asks for the Secret Service unless KDE or the user chose a keyring',
   assert.equal(store({}, ['maxwell', '--password-store=kwallet6']), '');
   assert.equal(platform.passwordStore({ platform: 'win32', env: {}, argv: [] }), '');
 });
+
+test('the add-ons (FFmpeg, document tools) are found beside the app folder on every system (1.0)', () => {
+  // Windows and Linux: <folder>/Maxwell/resources/app.asar/src; macOS: inside Maxwell.app.
+  assert.equal(platform.addonRoot('C:\\x\\dist\\Maxwell\\resources\\app.asar\\src', 'win32'), 'C:\\x\\dist');
+  assert.equal(platform.addonRoot('/x/dist/Maxwell/resources/app.asar/src', 'linux'), '/x/dist');
+  assert.equal(platform.addonRoot('/x/dist/Maxwell/Maxwell.app/Contents/Resources/app.asar/src', 'darwin'), '/x/dist');
+  // From a source checkout: dist beside src.
+  assert.equal(platform.addonRoot('/x/relay/src', 'darwin'), '/x/relay/dist');
+  assert.equal(platform.addonRoot('C:\\x\\relay\\src', 'win32'), 'C:\\x\\relay\\dist');
+});
