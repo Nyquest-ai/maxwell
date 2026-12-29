@@ -15,7 +15,7 @@ dialog.native-terminal[open] { display: grid; grid-template-rows: auto auto minm
 .native-terminal .nt-path { font: 12px/1.6 'Cascadia Mono',Consolas,monospace; color: #a7afca; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .native-terminal button {
   height: 34px; width: auto; padding: 0 13px; border: 1px solid #414960; border-radius: 9px;
-  color: #e6eaf6; background: #282e42; font: 500 13px 'Segoe UI', sans-serif; cursor: pointer;
+  color: #e6eaf6; background: #282e42; font: 500 13px 'Segoe UI',system-ui,-apple-system,Ubuntu,Cantarell,'Noto Sans',sans-serif; cursor: pointer;
 }
 .native-terminal .nt-stop { color: #ffacab; }
 .native-terminal .nt-close, .native-terminal .nt-insert { background: var(--nt-accent); color: #181923; }

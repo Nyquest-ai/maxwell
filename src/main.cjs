@@ -16,6 +16,8 @@ if (process.env.MAXWELL_FUSE_PROBE === '1' && process.argv.includes('--fuse-prob
 
 const folders = require('./profile-folder.cjs');
 app.setName('Maxwell');
+// Linux port: a keyring for the profile key on every desktop (see platform.passwordStore).
+{ const store = require('./platform.cjs').passwordStore(); if (store) app.commandLine.appendSwitch('password-store', store); }
 // From 0.63.0 the app ID, like the install folder and executable, is Maxwell's.
 // Setup gives the Start menu shortcut the same ID, so notifications say Maxwell.
 app.setAppUserModelId('Maxwell.Desktop');

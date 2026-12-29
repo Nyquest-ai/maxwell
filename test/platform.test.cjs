@@ -63,3 +63,12 @@ test('the usual install folders join PATH on Linux and macOS, after the user\'s 
   assert.equal(joined.filter(d => d === '/usr/bin').length, 1);
   assert.equal(platform.withUserPath('C:\\x', { platform: 'win32' }), 'C:\\x');
 });
+
+test('Linux asks for the Secret Service unless KDE or the user chose a keyring', () => {
+  const store = (env, argv = []) => platform.passwordStore({ platform: 'linux', env, argv });
+  assert.equal(store({ XDG_CURRENT_DESKTOP: 'sway' }), 'gnome-libsecret');
+  assert.equal(store({ XDG_CURRENT_DESKTOP: 'ubuntu:GNOME' }), 'gnome-libsecret');
+  assert.equal(store({ XDG_CURRENT_DESKTOP: 'KDE' }), '');
+  assert.equal(store({}, ['maxwell', '--password-store=kwallet6']), '');
+  assert.equal(platform.passwordStore({ platform: 'win32', env: {}, argv: [] }), '');
+});

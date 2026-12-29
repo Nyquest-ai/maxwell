@@ -27,7 +27,7 @@ button.primary,.stop{background:linear-gradient(115deg,var(--button2),var(--butt
 button.outline{background:var(--panel)}
 #layout{grid-template-columns:clamp(225px,17.6vw,287px) minmax(0,1fr) clamp(288px,22vw,342px)}
 #side{background:linear-gradient(155deg,var(--side),var(--side-deep));color:var(--side-text);border:none;--line:#ffffff1c;--sub:color-mix(in srgb,var(--side-text) 86%,transparent);--text:var(--side-text);--muted:color-mix(in srgb,var(--side-text) 69%,transparent);--edge:#ffffff2e;--hover:#ffffff10;--soft:#ffffff16;--accent:white}
-.brand{height:80px;font:600 clamp(16px,1.42vw,21px)/1 'Segoe UI Variable Display','Segoe UI',sans-serif;letter-spacing:-.5px;gap:10px}
+.brand{height:80px;font:600 clamp(16px,1.42vw,21px)/1 'Segoe UI Variable Display','Segoe UI',system-ui,-apple-system,Ubuntu,Cantarell,'Noto Sans',sans-serif;letter-spacing:-.5px;gap:10px}
 .brand .wordmark{white-space:nowrap}
 .brand .wordmark b{font-weight:700;color:color-mix(in srgb,var(--accent) 70%,var(--side-text))}
 .brand img{box-shadow:0 3px 14px #13091030,0 0 0 1px #ffedd424}
@@ -69,7 +69,7 @@ header{height:60px;background:var(--bg)}
 .hero-art .s1{animation-duration:1.9s}.hero-art .s2{animation-duration:2.8s}
 @keyframes nfFlow{to{stroke-dashoffset:-32}}
 @media (prefers-reduced-motion:reduce){.hero-art .strand{animation:none;stroke-dasharray:none}}
-#welcome h1{font:650 clamp(30px,2.8vw,46px)/1.2 'Segoe UI Variable Display','Segoe UI',sans-serif;letter-spacing:-1.2px}
+#welcome h1{font:650 clamp(30px,2.8vw,46px)/1.2 'Segoe UI Variable Display','Segoe UI',system-ui,-apple-system,Ubuntu,Cantarell,'Noto Sans',sans-serif;letter-spacing:-1.2px}
 #welcome p{margin:9px 0 0;font-size:15px}
 #welcome p b{color:var(--text);font-weight:600}
 .starts{gap:9px;margin-top:27px}

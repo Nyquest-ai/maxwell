@@ -6,8 +6,8 @@ const path=require('node:path');
 const {existsSync}=require('node:fs');
 const {analyzeVideo,mixFilm,preflight}=require('../src/film-mix.cjs');
 const {detect}=require('../src/file-detect.cjs');
-const exe=path.resolve(__dirname,'../dist/tools/gambit-media/ffmpeg.exe');
-const windows={skip:process.platform!=='win32'||!existsSync(exe)?'Windows media engine not staged':false};
+const exe=path.resolve(__dirname,'../dist/tools/gambit-media/ffmpeg'+(process.platform==='win32'?'.exe':''));
+const windows={skip:!['win32','linux'].includes(process.platform)||!existsSync(exe)?'Media engine not staged':false};
 function sample(args){
   return execFileSync(exe,['-hide_banner','-nostdin','-loglevel','error',...args,'pipe:1'],{windowsHide:true});
 }

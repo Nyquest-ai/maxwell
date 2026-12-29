@@ -21,18 +21,21 @@ app.whenReady().then(async () => {
   });
   const web = win.webContents;
   web.session.webRequest.onBeforeRequest((req, done) => done({ cancel: !req.url.startsWith('file:') }));
-  const node = path.join(process.env.ProgramFiles, 'nodejs', 'node.exe');
+  // Node stands in for every program; on Linux and macOS from its usual folders.
+  const node = process.platform === 'win32' ? path.join(process.env.ProgramFiles, 'nodejs', 'node.exe')
+    : ['/usr/local/bin/node', '/usr/bin/node', '/opt/homebrew/bin/node'].find(f => require('node:fs').existsSync(f));
+  const plain = require(path.join(here, 'platform.cjs')).plainShell();
   const host = { blank: dir, view: () => ({ chat: { folder: '' } }),
     cli: { discover: async () => ({ codex: { available: true, path: node }, grok: { available: true, path: node } }) } };
   const writes = [], launches = [];
   attachNative(win, host, require('electron'), () => ({
     spawn(file, args, options) {
       launches.push({ file, args });
-      // PowerShell is replaced by the same offline echo. Nothing else runs.
-      if (/powershell\.exe$/i.test(file)) assert.deepEqual(args, ['-NoLogo']);
+      // The plain shell (PowerShell, or the login shell) is replaced by the same offline echo. Nothing else runs.
+      if (file === plain.path) assert.deepEqual(args, plain.args);
       else { assert.equal(file, node); assert.deepEqual(args, []); }
       const child = pty.spawn(node, ['-e', "process.stdout.write('READY');process.stdin.once('data',s=>{console.log('ECHO:'+s);process.exit()})"],
-        { ...options, env: { SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP } });
+        { ...options, env: process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP } : { PATH: '/usr/bin:/bin', TMPDIR: process.env.TMPDIR || '/tmp' } });
       const write = child.write.bind(child);
       child.write = text => { writes.push(text); write(text); };
       return child;
@@ -87,8 +90,9 @@ app.whenReady().then(async () => {
   // The PowerShell console: no CLI actions or handoff, and selections go to the message.
   await run("window.openTerminal('powershell')");
   await until("document.querySelector('.xterm-rows').textContent.includes('READY')");
-  assert.match(launches.at(-1).file, /\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe$/i);
-  assert.equal(await run("document.querySelector('#native-title').textContent"), 'PowerShell');
+  if (process.platform === 'win32') assert.match(launches.at(-1).file, /\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe$/i);
+  else assert.equal(launches.at(-1).file, plain.path);
+  assert.equal(await run("document.querySelector('#native-title').textContent"), plain.name);
   assert.ok(await run("document.querySelector('.nt-actions').hidden && document.querySelector('.nt-handoff').hidden"));
   assert.equal(await run("document.querySelector('.nt-tochat').textContent"), 'Add selection to message');
   assert.match(await run("document.querySelector('.nt-note').textContent"), /Commands run as you/);
@@ -113,7 +117,7 @@ app.whenReady().then(async () => {
   await run("document.querySelector('.nt-close').click()");
   await until("!document.querySelector('dialog.native-terminal')");
   assert.ok(writes.every(t=>!t.includes('Synthetic')));
-  console.log('PowerShell console and Grok Build terminal passed.');
+  console.log(plain.name + ' console and Grok Build terminal passed.');
   console.log('CLI tool draft, manual-only hints, no automatic Enter, manual paste, echo, stop and close passed.');
   app.exit(0);
 }).catch(e => { console.error(e); app.exit(1); });

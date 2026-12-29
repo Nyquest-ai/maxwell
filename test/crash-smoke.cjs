@@ -11,7 +11,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const assert = require('node:assert/strict');
-const { spawn, spawnSync } = require('node:child_process');
+const { spawn } = require('node:child_process');
 const { setTimeout: wait } = require('node:timers/promises');
 const root = path.resolve(__dirname, '..');
 const archive = process.argv.includes('--archive');
@@ -21,12 +21,14 @@ const QUESTION = 'Long task: fix the cart total';
 const WRITTEN = 'Step 1: reading the cart code.\nStep 2: the total skips the discount.';
 const DRAFT = 'Remember to check the footer too';
 
+// The whole tree ends at once: taskkill /t on Windows, the process group on Linux and macOS.
+const platform = require(path.join(__dirname, '..', 'src', 'platform.cjs'));
 function child(name, profile, onLine) {
   return new Promise(resolve => {
     const env = { ...process.env };
     delete env.ELECTRON_RUN_AS_NODE;
     const p = spawn(process.execPath, [__filename, '--phase=' + name, '--profile=' + profile, ...(archive ? ['--archive'] : [])],
-      { cwd: root, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      { cwd: root, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], ...platform.group() });
     let buffer = '';
     const read = chunk => {
       process.stdout.write(chunk);
@@ -36,7 +38,7 @@ function child(name, profile, onLine) {
     };
     p.stdout.on('data', read);
     p.stderr.on('data', chunk => process.stderr.write(chunk));
-    const timer = setTimeout(() => { console.log('timed out: ' + name); spawnSync('taskkill', ['/pid', String(p.pid), '/t', '/f'], { windowsHide: true }); }, 120_000);
+    const timer = setTimeout(() => { console.log('timed out: ' + name); platform.stopTree(p, { sync: true }); }, 120_000);
     p.on('close', code => { clearTimeout(timer); resolve(code); });
   });
 }
@@ -48,7 +50,7 @@ async function controller() {
     if (line === 'READY' && !ready) {
       ready = true;
       // A crash: the main process, the window and every helper end at once, with no cleanup.
-      spawnSync('taskkill', ['/pid', String(p.pid), '/t', '/f'], { windowsHide: true });
+      platform.stopTree(p, { sync: true });
     }
   });
   assert.ok(ready, 'The run phase never got ready (exit ' + runCode + ')');

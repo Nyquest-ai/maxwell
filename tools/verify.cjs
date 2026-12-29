@@ -106,7 +106,7 @@ const STEPS = [
     if (!fs.existsSync(python)) throw new Skip('No dist/test-python. Create it as in SETUP.md "File preview tests".');
     await must(await run(python, ['-B', 'test/document_reader_test.py'], log), 'Python reader tests');
     // The documents, picture and video file-smoke opens (0.93.2), made fresh each run.
-    const fixtures = path.join(root, 'dist', 'fixtures'), ffmpeg = path.join(root, 'dist', 'tools', 'gambit-media', 'ffmpeg.exe');
+    const fixtures = path.join(root, 'dist', 'fixtures'), ffmpeg = path.join(root, 'dist', 'tools', 'gambit-media', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
     fs.rmSync(fixtures, { recursive: true, force: true });
     await must(await run(python, ['-B', 'test/file-fixtures.py', fixtures], log + '.fixtures'), 'file fixtures');
     if (!fs.existsSync(ffmpeg)) return 'PASS · no FFmpeg, so file-smoke is skipped';

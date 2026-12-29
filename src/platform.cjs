@@ -115,7 +115,17 @@ function plainShell({ platform: p = PLATFORM, env = process.env, user = () => os
   return pick ? { name: 'Terminal', path: pick, args: ['-l'] } : null;
 }
 
+// Linux: which keyring Chromium should use. It picks one from the desktop's name and,
+// on desktops it does not know (i3, Sway and others), stores secrets with a fixed
+// password instead. Maxwell asks for the Secret Service (libsecret) there, which
+// GNOME Keyring, KeePassXC and others provide; KDE keeps KWallet. A --password-store
+// the user gave wins. The vault refuses Chromium's fallback either way.
+function passwordStore({ platform: p = PLATFORM, env = process.env, argv = process.argv } = {}) {
+  if (p !== 'linux' || argv.some(a => String(a).startsWith('--password-store'))) return '';
+  return /kde/i.test(String(env.XDG_CURRENT_DESKTOP || '') + ':' + String(env.DESKTOP_SESSION || '')) ? '' : 'gnome-libsecret';
+}
+
 // The words for those folders in a refusal.
 const systemWords = (p = PLATFORM) => (p === 'win32' ? 'Windows, program or app-settings folders' : 'system, program or app-settings folders');
 
-module.exports = { PLATFORM, windows, mac, linux, caseless, folderKey, within, group, stopTree, protectedFolders, systemWords, userBinDirs, withUserPath, plainShell };
+module.exports = { PLATFORM, windows, mac, linux, caseless, folderKey, within, group, stopTree, protectedFolders, systemWords, userBinDirs, withUserPath, plainShell, passwordStore };

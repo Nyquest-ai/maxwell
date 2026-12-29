@@ -1,4 +1,4 @@
-:root{--bg:#152137;--accent:#815efb;color-scheme:dark;font:14px/1.45 'Segoe UI Variable Text','Segoe UI',sans-serif}
+:root{--bg:#152137;--accent:#815efb;color-scheme:dark;font:14px/1.45 'Segoe UI Variable Text','Segoe UI',system-ui,-apple-system,Ubuntu,Cantarell,'Noto Sans',sans-serif}
 :root[data-theme="light"]{color-scheme:light}
 html,body{margin:0;height:100%;background:var(--bg);overflow:hidden}
 body{border:1px solid color-mix(in srgb,var(--accent) 55%,transparent);box-sizing:border-box;border-radius:12px}

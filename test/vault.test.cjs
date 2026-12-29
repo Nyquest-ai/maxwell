@@ -162,3 +162,18 @@ test('a new profile key waits until Chromium has saved its own key in Local Stat
   assert.equal(await persisted(other, 200, 20), false);
   assert.equal(await persisted(localState, 200, 20), true);
 });
+
+// Linux port: without a keyring, Electron on Linux falls back to a fixed password; Maxwell refuses it.
+test('each system says what is missing, and Linux refuses the unprotected fallback', async () => {
+  const off = { ...fakeStorage(), isAsyncEncryptionAvailable: async () => false };
+  await assert.rejects(createVault({ storage: off, dir: temp(), platform: 'win32' }), /Windows encryption is unavailable/);
+  await assert.rejects(createVault({ storage: off, dir: temp(), platform: 'darwin' }), /macOS Keychain is unavailable/);
+  await assert.rejects(createVault({ storage: off, dir: temp(), platform: 'linux' }), /needs your desktop keyring/);
+  for (const backend of ['basic_text', 'unknown']) {
+    const dir = temp();
+    await assert.rejects(createVault({ storage: { ...fakeStorage(), getSelectedStorageBackend: () => backend }, dir, platform: 'linux' }), /GNOME Keyring, KWallet/);
+    assert.deepEqual(fs.readdirSync(dir), [], 'nothing is written');
+  }
+  const vault = await createVault({ storage: { ...fakeStorage(), getSelectedStorageBackend: () => 'gnome_libsecret' }, dir: temp(), platform: 'linux' });
+  assert.equal(vault.decryptString(vault.encryptString('hi')), 'hi');
+});

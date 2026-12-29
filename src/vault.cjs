@@ -18,6 +18,11 @@ const MAGIC = Buffer.from('MXV1');
 const KEY_FILE = 'profile.key';
 const BEFORE = 'Profile before 0.76';
 const UNAVAILABLE = 'Windows encryption is unavailable. Maxwell needs the local Windows user profile.';
+// Linux port: Electron's Linux fallback ("basic_text") encrypts with a fixed, published
+// password, so Maxwell refuses it and asks for a keyring instead.
+const NO_KEYRING = 'Maxwell needs your desktop keyring (GNOME Keyring, KWallet or another Secret Service) to protect your keys and chats. Sign in to a desktop session with one running, then open Maxwell again.';
+const NO_KEYCHAIN = 'The macOS Keychain is unavailable. Maxwell needs it to protect your keys and chats.';
+const unavailable = p => (p === 'win32' ? UNAVAILABLE : p === 'darwin' ? NO_KEYCHAIN : NO_KEYRING);
 
 const isCurrent = bytes => Buffer.isBuffer(bytes) && bytes.length >= MAGIC.length + 28 && bytes.subarray(0, MAGIC.length).equals(MAGIC);
 
@@ -113,9 +118,10 @@ async function migrate(storage, dir, key) {
 }
 
 // The vault storage.cjs and host.cjs use: synchronous, as before.
-async function createVault({ storage, dir, localState = '' }) {
+async function createVault({ storage, dir, localState = '', platform = process.platform }) {
   const available = typeof storage.isAsyncEncryptionAvailable === 'function' ? await storage.isAsyncEncryptionAvailable() : storage.isEncryptionAvailable();
-  if (!available) throw Error(UNAVAILABLE);
+  if (!available) throw Error(unavailable(platform));
+  if (platform === 'linux' && typeof storage.getSelectedStorageBackend === 'function' && ['basic_text', 'unknown'].includes(storage.getSelectedStorageBackend())) throw Error(NO_KEYRING);
   fs.mkdirSync(dir, { recursive: true });
   const key = await unlock(storage, dir, { localState });
   const migrated = await migrate(storage, dir, key);

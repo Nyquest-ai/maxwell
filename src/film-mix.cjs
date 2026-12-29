@@ -8,8 +8,8 @@ const path = require('node:path');
 const os = require('node:os');
 const { detect } = require('./file-detect.cjs');
 const packaged = path.basename(path.dirname(__dirname)) === 'app.asar';
-const exe = path.join(__dirname,packaged?'../../../..':'../dist','tools/gambit-media/ffmpeg.exe');
-const digest = '3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec';
+const exe = path.join(__dirname,packaged?'../../../..':'../dist','tools/gambit-media/ffmpeg'+(process.platform==='win32'?'.exe':''));
+const digest = require('./media-reader.cjs').FFMPEG_DIGEST;
 const maxBytes = 64*1024*1024;
 const modes = new Map([['mp4','mov'],['webm','matroska'],['mp3','mp3'],['m4a','mov'],
   ['wav','wav'],['ogg','ogg'],['opus','ogg']]);

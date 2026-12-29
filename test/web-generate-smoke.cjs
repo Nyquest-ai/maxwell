@@ -20,7 +20,7 @@ require(path.join(src,'file-window.cjs')).registerScheme();
 const out=path.join(root,'dist','preview');
 fs.mkdirSync(out,{recursive:true});
 function sample(input,args){
-  return execFileSync(path.join(root,'dist/tools/gambit-media/ffmpeg.exe'),[
+  return execFileSync(path.join(root,'dist/tools/gambit-media/ffmpeg'+(process.platform==='win32'?'.exe':'')),[
     '-hide_banner','-nostdin','-loglevel','error','-f','lavfi','-i',input,'-t','1.5',...args,'pipe:1'
   ],{windowsHide:true});
 }
