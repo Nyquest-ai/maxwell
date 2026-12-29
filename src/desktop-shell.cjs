@@ -116,7 +116,8 @@ function createShell({ electron, win, host, icon, send, quickInfo, loginItem = L
   const quit = () => { markQuitting(); if (!win.isDestroyed()) win.close(); };
   app.on?.('before-quit', markQuitting);
   win.on('session-end', () => { quitting = true; });
-  const image = file => { const img = nativeImage?.createFromPath?.(file); return img && !img.isEmpty() ? img : file; };
+  // The macOS menu bar shows an image at its own size, so Maxwell's 512-pixel mark is scaled to 18 points (1.0).
+  const image = file => { const img = nativeImage?.createFromPath?.(file); if (!img || img.isEmpty()) return file; return process.platform === 'darwin' && img.resize ? img.resize({ width: 18, height: 18, quality: 'best' }) : img; };
   function setPref(key, value) { if (!host.db) return; host.db.prefs[key] = value; host.save?.(); apply(); send('prefsChanged', { [key]: value }); }
   function run(item) {
     if (item.chat) { show(); send('openChat', { uuid: item.chat }); return; }
