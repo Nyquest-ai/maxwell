@@ -145,6 +145,7 @@ class Telegram {
     const who = clean(review.provider, 40) || 'An assistant';
     const what = review.kind === 'command' ? who + ' wants to run a project command.'
       : review.kind === 'site' ? who + ' wants to open ' + (clean(review.host, 120) || 'a website') + ' in the Maxwell browser.'
+      : review.kind === 'file' ? who + ' wants to ' + ({ read: 'read', search: 'search', edit: 'change', delete: 'delete', move: 'move' }[review.action] || 'use') + ' a secret file' + (c.commands && review.file ? ' (' + clean(review.file, 120) + ')' : '') + '.'
       : review.kind === 'chat' ? who + ' wants to read ' + (c.title && review.title ? 'the chat "' + clean(review.title, 80) + '"' : 'another chat') + ' in this project.'
       : review.kind === 'memory' ? who + ' wants to remember a note for ' + (review.scope === 'everywhere' ? 'every chat' : 'this project') + '.'
       : who + ' wants to use ' + (clean(review.server, 60) || 'a server') + ' → ' + (clean(review.tool, 80) || 'a tool') + '.';

@@ -254,6 +254,12 @@ test('command cards show the risk, the command line only by choice, and High ris
   prefs.telegram.commands = false;
   assert(!/Note:/.test(tg.card(note)));
   prefs.telegram.commands = true;
+  // 0.99: a secret file is named with the same setting.
+  const file = review(T2, { kind: 'file', provider: 'OpenCode', action: 'read', file: '.env' });
+  assert.match(tg.card(file), /OpenCode wants to read a secret file \(\.env\)\./);
+  prefs.telegram.commands = false;
+  assert.match(tg.card(file), /OpenCode wants to read a secret file\./);
+  prefs.telegram.commands = true;
   // Tool-call cards never carry a risk or command line.
   assert(!/Risk|Command/.test(tg.card(review(T2, { command: 'ignored' }))));
   tg.stopAll();

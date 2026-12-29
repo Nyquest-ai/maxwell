@@ -13,7 +13,7 @@ const boardUI=(()=>{
     const a=c.approval;
     const actions=[];
     if(a){
-      actions.push(btn('boardAllow','check','Allow','primary','Allow this '+(a.kind==='command'?'command':a.kind==='site'?'site':a.kind==='memory'?'note':a.kind==='chat'?'chat':'tool call'),c.uuid+'|'+a.ticket));
+      actions.push(btn('boardAllow','check','Allow','primary','Allow this '+(a.kind==='command'?'command':a.kind==='site'?'site':a.kind==='memory'?'note':a.kind==='chat'?'chat':a.kind==='file'?'file':'tool call'),c.uuid+'|'+a.ticket));
       actions.push(btn('boardDecline','close','Decline','outline','',c.uuid+'|'+a.ticket));
     }
     if(c.column==='working'){

@@ -683,6 +683,13 @@ class Host {
       let toolbox;
       try {
         if(!contextOnly&&!review)toolbox=this.extensions.toolbox(controller.signal,history,request.onStatus,bridgeable?bridgeHost.MAX_CALLS:undefined);
+        // Secret files (0.99): an ACP agent's request for .env, keys and the like waits on a card.
+        if(id==='antigravity'||id==='opencode'||/^acp[123]$/.test(id))request.approveFile=async f=>{
+          request.onStatus?.('Waiting for you to allow a secret file…');
+          const ok=await this.extensions.approveFile({...f,cwd},controller.signal,{uuid,id,request:token.request});
+          history.push({title:'Secret file · '+(ok?'allowed ':'declined ')+require('node:path').basename(String(f.path)),status:ok?'ok':'declined'});
+          return ok;
+        };
         // Antigravity asks before its own commands over ACP (0.54); the others use Maxwell's command tool.
         if(p.commandReview&&(id==='antigravity'||id==='opencode'||/^acp[123]$/.test(id)))request.approveCommand=createCommandApprover({
           host:this,cwd,signal:controller.signal,history,onStatus:request.onStatus,chat,request:token.request});

@@ -392,3 +392,28 @@ test('PDFs go as embedded resources, and usage_update gives the context meter', 
   await assert.rejects(runCli({ id: 'opencode', prompt: 'x', cwd, chatAccess: 'project', approveCommand: async () => true, documents: [{ name: 'a.txt', mime: 'application/pdf', data: pdf }] }), /could not be prepared/);
   await assert.rejects(runCli({ id: 'opencode', prompt: 'x', cwd, chatAccess: 'project', approveCommand: async () => true, documents: Array(6).fill({ name: 'a.pdf', mime: 'application/pdf', data: pdf }) }), /up to 5/);
 });
+
+// Secret files (0.99): .env, keys and the like wait on a card; with no card they are refused.
+test('secret files: reads and edits of .env or keys ask first, and are refused with no one to ask', async () => {
+  const asked = [];
+  const env = path.join(cwd, '.env'), key = path.join(cwd, 'deploy', 'id_ed25519'), plain = path.join(cwd, 'src', 'a.js');
+  const ask = (toolCall, approveFile, policy) => acp.decide({ sessionId: 's', toolCall, options: OPTIONS }, cwd, null, policy, [], approveFile);
+  const yes = async f => { asked.push(f); return true; }, no = async f => { asked.push(f); return false; };
+  const allowed = await ask({ kind: 'read', locations: [{ path: env }] }, yes);
+  assert.deepEqual(allowed, { outcome: { outcome: 'selected', optionId: 'allow' }, file: env, fileApproved: true });
+  assert.deepEqual(asked, [{ path: env, action: 'read' }]);
+  const declined = await ask({ kind: 'edit', locations: [{ path: plain }, { path: key }] }, no);
+  assert.equal(declined.outcome.optionId, 'deny');
+  assert.equal(declined.fileApproved, false);
+  assert.deepEqual(asked[1], { path: key, action: 'edit' });
+  const unseen = await ask({ kind: 'read', locations: [{ path: env }] }, null);
+  assert.deepEqual(unseen, { outcome: { outcome: 'selected', optionId: 'deny' }, note: 'secret', file: env });
+  // Ordinary files never ask; files the policy already refuses are refused without a card.
+  asked.length = 0;
+  assert.equal((await ask({ kind: 'read', locations: [{ path: plain }] }, yes)).outcome.optionId, 'allow');
+  assert.equal((await ask({ kind: 'edit', locations: [{ path: env }] }, yes, { reads: true, edits: false, web: true })).outcome.optionId, 'deny');
+  assert.equal((await ask({ kind: 'read', locations: [{ path: path.resolve(cwd, '..', '.env') }] }, yes)).outcome.optionId, 'deny');
+  assert.deepEqual(asked, []);
+  for (const name of ['.npmrc', 'credentials.json', 'secrets.yaml', 'server.pem', '.env.local'])
+    assert.equal((await ask({ kind: 'read', locations: [{ path: path.join(cwd, name) }] }, null)).note, 'secret', name);
+});

@@ -113,3 +113,8 @@ test('Push and open pull request commits the branch, pushes only it, and never t
   git(repo, 'remote', 'remove', 'origin');
   await assert.rejects(pr.preview(wt), /no remote/);
 });
+
+test('a secret file card names the file only where details may be shown (0.99)', () => {
+  assert.equal(board.reason({ kind: 'file', provider: 'OpenCode', action: 'edit', file: 'config/.env' }), 'OpenCode wants to change config/.env');
+  assert.equal(board.reason({ kind: 'file', provider: 'OpenCode', action: 'read', file: 'config/.env' }, { secret: false }), 'OpenCode wants to read a secret file');
+});

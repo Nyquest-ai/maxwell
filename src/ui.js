@@ -573,7 +573,7 @@ function notices() {
   else if(c.queued)html+='<div class="notice">'+icon('clock')+'<span class="ell">Sends after this reply: '+esc(c.queued.text.replace(/\s+/g,' ').slice(0,140))+'</span>'+btn('queueClear','edit','Edit')+'</div>';
   html+=compareUI.notice();
   if(!state.running)html+=gatherUI.notice(c);
-  if(state.review)html='<div class="notice warn">'+icon('plug')+esc(metalabel(c.id))+({memory:' wants to remember a note.',chat:' wants to read another chat.',site:' wants to open a website.',command:' wants to run a command.'}[state.review.kind]||' needs approval for a tool call.')+btn('reviewCall','eye',state.review.kind==='memory'?'Review note':'Review call')+'</div>';
+  if(state.review)html='<div class="notice warn">'+icon('plug')+esc(metalabel(c.id))+({memory:' wants to remember a note.',chat:' wants to read another chat.',file:' wants to use a secret file.',site:' wants to open a website.',command:' wants to run a command.'}[state.review.kind]||' needs approval for a tool call.')+btn('reviewCall','eye',state.review.kind==='memory'?'Review note':'Review call')+'</div>';
   if(state.updated&&!state.running)html+='<div class="notice">'+icon('spark')+esc('Maxwell updated to '+state.updated.version+(state.updated.from?' from '+state.updated.from:'')+'.')+
     (state.updated.items.length?btn('whatsNew','book','What’s new'):'')+btn('dismissUpdated','close','','mini','Dismiss')+'</div>';
   if(state.updateFailed&&!state.running)html+='<div class="notice warn">'+esc(updateFailText(state.updateFailed.code))+btn('updateNow','sync','Try again')+btn('dismissUpdated','close','','mini','Dismiss')+'</div>';

@@ -23,6 +23,8 @@
 const childProcess = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+// Files such as .env and keys (0.99): reading or changing them needs a card.
+const { SECRET } = require('./project-tools.cjs');
 
 const PROTOCOL = 1;
 const IDLE_MS = 15 * 60_000;
@@ -141,7 +143,9 @@ function commandOf(call) {
 }
 // Decide one permission request. approve(command) shows the user's review card; without
 // it (a picture reply without per-command review, 0.60) commands are refused unseen.
-async function decide(params, cwd, approve, policy = { reads: true, edits: true, web: true }, extras = []) {
+// Secret files (0.99): a read, search, edit, delete or move that names a file like .env or a key
+// waits for approveFile({ path, action }) on a card; without one it is refused.
+async function decide(params, cwd, approve, policy = { reads: true, edits: true, web: true }, extras = [], approveFile = null) {
   const call = params?.toolCall || {};
   const options = Array.isArray(params?.options) ? params.options : [];
   const pick = kinds => options.find(o => kinds.includes(o?.kind) && typeof o.optionId === 'string')?.optionId;
@@ -159,8 +163,15 @@ async function decide(params, cwd, approve, policy = { reads: true, edits: true,
     const approved = !!(await approve({ command, reason })) && !!allow;
     return { ...answer(approved), command, approved };
   }
-  if (['edit', 'delete', 'move'].includes(kind)) return answer(policy.edits && contained && named.length > 0);
-  if (['read', 'search'].includes(kind)) return answer(policy.reads && contained);
+  const files = ['edit', 'delete', 'move'].includes(kind), looks = ['read', 'search'].includes(kind);
+  const allowed = files ? policy.edits && contained && named.length > 0 : looks ? policy.reads && contained : false;
+  const secret = allowed && named.find(p => SECRET.test(p));
+  if (secret) {
+    if (typeof approveFile !== 'function') return { ...answer(false), note: 'secret', file: secret };
+    const ok = !!(await approveFile({ path: secret, action: kind }));
+    return { ...answer(ok), file: secret, fileApproved: ok };
+  }
+  if (files || looks) return answer(allowed);
   if (kind === 'think') return answer(true);
   if (kind === 'fetch') return answer(policy.web && /read_url|search_web|web_search|fetch_url/i.test(String(call.name || call.title || '')) && !/execute_url/i.test(String(call.name || '')));
   return answer(false);
@@ -184,7 +195,7 @@ function validDocuments(list) {
 async function runAcp(options) {
   const cli = require('./cli.cjs');
   const { findCli, tokens, activityLog, failure, terminate, checkSession } = cli._internal;
-  const { prompt, model = '', effort = '', cwd, signal, onDelta, onStatus, session, approveCommand, policy, reasoning } = options;
+  const { prompt, model = '', effort = '', cwd, signal, onDelta, onStatus, session, approveCommand, approveFile, policy, reasoning } = options;
   // Extra folders (0.85), checked again now: existing, not protected, not inside the project.
   const extras = require('./folders.cjs').usable(options.folders, cwd);
   // ACP agents (0.97) bring their own program and arguments, and are held to OpenCode's rule.
@@ -279,7 +290,7 @@ async function runAcp(options) {
         try {
           let decision;
           // ACP: a request pending when the user stops is answered "cancelled".
-          try { decision = await decide(params, cwd, typeof approveCommand === 'function' ? approveCommand : null, policy || undefined, extras); }
+          try { decision = await decide(params, cwd, typeof approveCommand === 'function' ? approveCommand : null, policy || undefined, extras, typeof approveFile === 'function' ? approveFile : null); }
           catch (error) { if (signal?.aborted) return { outcome: { outcome: 'cancelled' } }; throw error; }
           if (decision.refused) refused.push(decision.command);
           else if (decision.command !== undefined && !decision.approved) declined.push(decision.command);

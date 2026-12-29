@@ -408,6 +408,35 @@ class Extensions {
       this.host.push('extensionReview',this.chat.uuid===uuid?{...review}:{uuid,request});
     });
   }
+  // Secret files (0.99): an ACP agent asks to read or change a file such as .env or a key.
+  approveFile({path:file,action,cwd},signal,{uuid,id,request}) {
+    check(!this.pendingByChat.has(uuid),'Another tool needs review in this chat.');
+    signal.throwIfAborted();
+    const ticket=randomUUID();
+    const expiresAt=Date.now()+180000;
+    const shown=cwd&&require('node:path').isAbsolute(file)&&!require('node:path').relative(cwd,file).startsWith('..')?require('node:path').relative(cwd,file):file;
+    const verb={read:'Read',search:'Search',edit:'Change',delete:'Delete',move:'Move'}[action]||'Use';
+    const details=['File: '+shown,'Action: '+verb.toLowerCase(),'Why this asks: files like this often hold passwords, keys or tokens.'].join('\n');
+    const review={uuid,request,ticket,expiresAt,kind:'file',file:shown,action,provider:labels[id],server:'Secret file',tool:verb+' '+require('node:path').basename(shown),details};
+    return new Promise((resolve,reject)=>{
+      const finish=ok=>{
+        if(this.pendingByChat.get(uuid)?.review.ticket!==ticket)return;
+        this.pendingByChat.delete(uuid);
+        this.host.remote?.settle(ticket,ok===true);
+        signal.removeEventListener('abort',abort);
+        clearTimeout(timer);
+        this.host.push('extensionClosed',{uuid,request,ticket});
+        if(signal.aborted)reject(new DOMException('Stopped.','AbortError'));
+        else resolve(ok===true);
+      };
+      const abort=()=>finish(false);
+      const timer=setTimeout(abort,180000);
+      this.pendingByChat.set(uuid,{review,finish});
+      signal.addEventListener('abort',abort,{once:true});
+      this.host.remote?.offer(review,finish,this.host.db?.threads?.find(t=>t.uuid===uuid)?.title);
+      this.host.push('extensionReview',this.chat.uuid===uuid?{...review}:{uuid,request});
+    });
+  }
   approveCommand({cwd,command,reason},signal,{uuid,id,request}) {
     check(!this.pendingByChat.has(uuid),'Another tool needs review in this chat.');
     signal.throwIfAborted();

@@ -1281,3 +1281,34 @@ test('an assistant asks in the chat before the browser opens another site', asyn
   assert.match(results[1], /did not allow other\.example\.org/);
   assert.deepEqual([...approved], ['docs.example.com']);
 });
+
+test('an ACP agent asking for a secret file waits on a Secret file card (0.99)', async t => {
+  const { cmd, send, calls, backend, host, events, dir } = fixture(t);
+  host.cli.discover = async () => ({ codex: { available: true }, claude: { available: true }, opencode: { available: true } });
+  let allow = true;
+  backend.reply = async args => {
+    assert.equal(typeof args.approveFile, 'function');
+    const asking = args.approveFile({ path: path.join(dir, 'config', '.env'), action: 'read' });
+    setTimeout(() => { const r = host.extensions.reviewFor(host.db.active); host.extensions.decideFor({ uuid: host.db.active, ticket: r.ticket, allow }); }, 5);
+    return { text: (await asking) ? 'read it' : 'skipped it', usage: { input: 1, output: 1 } };
+  };
+  await cmd('scan');
+  await cmd('folder');
+  await cmd('switch', { id: 'opencode' });
+  await send('Check the settings');
+  assert.equal(calls.at(-1).id, 'opencode');
+  const card = events.find(([n, d]) => n === 'extensionReview' && d.kind === 'file')?.[1];
+  assert.ok(card, 'a secret file card was shown');
+  assert.equal(card.server, 'Secret file');
+  assert.equal(card.tool, 'Read .env');
+  assert.equal(card.file, path.join('config', '.env'), 'the path is shown inside the project');
+  assert.match(card.details, /^File: config.\.env\nAction: read\nWhy this asks: files like this often hold passwords, keys or tokens\.$/);
+  assert.equal((await cmd('view')).chat.turns.at(-1).answer, 'read it');
+  allow = false;
+  await send('Again');
+  assert.equal((await cmd('view')).chat.turns.at(-1).answer, 'skipped it');
+  // Codex and Claude Code read files themselves; there is nothing for Maxwell to intercept.
+  await cmd('switch', { id: 'codex' });
+  await send('And you');
+  assert.equal(calls.at(-1).approveFile, undefined);
+});
