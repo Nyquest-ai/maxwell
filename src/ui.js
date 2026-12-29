@@ -1079,15 +1079,17 @@ async function updates(refresh=true){
   const result=f?(f.newer?'<div class="notice"><b>'+esc(f.title||'Maxwell '+f.version)+' is available.</b> You have '+esc(u.current)+'.</div>'+
       (f.notes?'<pre class="paper">'+esc(f.notes)+'</pre>':''):'<div class="notice">You have the latest version, '+esc(u.current)+'.</div>'):'';
   // Linux (the Linux port): updates are packages the user installs; no Setup.
-  const linux=!!u.system&&u.system!=='win32';
-  const copy=linux?(u.copy==='portable'?'<div class="notice">This Maxwell runs from '+esc(u.copyFolder||'a folder')+'. Updates download the new .tar.gz to your Downloads folder; unpack it and run maxwell from the new folder. Chats and settings are shared.</div>':u.copy==='source'?'<div class="notice">This Maxwell runs from source.</div>':'')
+  const linux=!!u.system&&u.system!=='win32', mac=u.system==='darwin';
+  const copy=mac?(u.copy==='portable'?'<div class="notice">This Maxwell runs from '+esc(u.copyFolder||'a folder')+', not from Applications. Updates download the new disk image to your Downloads folder; drag Maxwell from it to Applications. Chats and settings are shared.</div>':u.copy==='source'?'<div class="notice">This Maxwell runs from source.</div>':'')
+    :linux?(u.copy==='portable'?'<div class="notice">This Maxwell runs from '+esc(u.copyFolder||'a folder')+'. Updates download the new .tar.gz to your Downloads folder; unpack it and run maxwell from the new folder. Chats and settings are shared.</div>':u.copy==='source'?'<div class="notice">This Maxwell runs from source.</div>':'')
     :u.copy==='portable'?'<div class="notice"><b>This Maxwell runs from '+esc(u.copyFolder||'a folder')+', not from an installed copy.</b> Setup installs Maxwell in your Programs folder, and that copy is the one that updates. Chats and settings are shared between them. If Maxwell shortcuts already exist, Setup asks before replacing them. Open Maxwell from the new shortcut afterwards.</div>'
     :u.copy==='source'?'<div class="notice">This Maxwell runs from source. Setup installs a separate copy in your Programs folder.</div>':'';
   const newer=u.ready||f?.newer,installed=u.copy==='installed';
   modal('Updates',`<div class="fields"><p>Installed version: <b>${esc(u.current)}</b></p>${copy}${result}
     ${u.ready?'<div class="notice">Maxwell '+esc(u.ready.version)+' is downloaded and verified.</div>':''}
     ${newer&&installed&&!linux?'<p>Update now closes Maxwell, installs the update and reopens Maxwell with your chats and tabs where they were. No Setup pages to click through.</p>':''}
-    ${newer&&installed&&linux?'<p>Download update saves the checked .deb in your Downloads folder and shows it. Open it with your software installer, then quit Maxwell and open it again.</p>':''}
+    ${newer&&installed&&mac?'<p>Download update saves the checked disk image in your Downloads folder and opens it. Drag Maxwell to Applications and replace the old copy, then quit Maxwell (Cmd + Q) and open it again.</p>':''}
+    ${newer&&installed&&linux&&!mac?'<p>Download update saves the checked .deb in your Downloads folder and shows it. Open it with your software installer, then quit Maxwell and open it again.</p>':''}
     <div id="updProgress" role="status"></div>
     <details class="upd-source"><summary>Update settings · ${github?'GitHub Releases':'a folder'}</summary>
     <label>Get updates from<select id="updSource"><option value="github" ${github?'selected':''}>GitHub Releases</option><option value="folder" ${github?'':'selected'}>A folder, such as a network share or OneDrive</option></select></label>

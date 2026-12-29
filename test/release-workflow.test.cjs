@@ -94,7 +94,7 @@ test('every action in every workflow is pinned to a full commit, and the release
 });
 
 test('the Linux job (1.0) runs the full verify, then packages that build, and publishing waits for both systems', () => {
-  const linux = yml.slice(yml.indexOf('\n  linux:'), yml.indexOf('\n  publish:'));
+  const linux = yml.slice(yml.indexOf('\n  linux:'), yml.indexOf('\n  mac:'));
   const publish = yml.slice(yml.indexOf('\n  publish:'));
   assert.match(linux, /runs-on: ubuntu-24\.04/);
   assert.doesNotMatch(linux, /secrets\.|contents: write|SIGNPATH/, 'the Linux job reads no secrets and cannot write');
@@ -103,7 +103,7 @@ test('the Linux job (1.0) runs the full verify, then packages that build, and pu
   assert.match(linux, /npm run verify/);
   assert.match(linux, /tools\/build-linux\.cjs --package-only/, 'the packages are the build verify tested');
   assert.match(linux, /XDG_CURRENT_DESKTOP: GNOME/, 'a real keyring, not the plain-text fallback');
-  assert.match(publish, /needs: \[build, linux\]/);
+  assert.match(publish, /needs: \[build, linux, mac\]/);
   assert.match(publish, /name: maxwell-linux-\$\{\{ needs\.build\.outputs\.version \}\}/);
   // The Linux FFmpeg the job installs is the one the app checks.
   const { DIGESTS } = require('../src/media-reader.cjs');
@@ -124,4 +124,26 @@ test('the Linux checksum files end with a plain newline and name the package the
     assert.equal(updater.checksum(fs.readFileSync(path.join(dir, name + '.sha256'), 'utf8'), name), hash);
   }
   assert.throws(() => writeChecksum(dir, 'maxwell_0.0.1_amd64.deb'), /build-linux\.cjs --package/);
+});
+
+test('the macOS job (1.0) runs the full verify on Apple silicon, packages that app, and a tag builds every system', () => {
+  const mac = yml.slice(yml.indexOf('\n  mac:'), yml.indexOf('\n  publish:'));
+  const publish = yml.slice(yml.indexOf('\n  publish:'));
+  assert.match(mac, /runs-on: macos-15\n/, 'Apple silicon');
+  assert.doesNotMatch(mac, /secrets\.|contents: write/, 'the macOS job reads no secrets and cannot write');
+  const at = name => mac.indexOf('- name: ' + name);
+  assert.ok(at('Verify on macOS') > 0 && at('Verify on macOS') < at('macOS disk image') && at('macOS disk image') < at('macOS checksum'));
+  assert.match(mac, /tools\/build-mac\.cjs --package-only/);
+  assert.match(mac, /release-checksum\.cjs \$\{\{ steps\.version\.outputs\.version \}\} --mac/);
+  assert.match(publish, /name: maxwell-mac-\$\{\{ needs\.build\.outputs\.version \}\}/);
+  const { DIGESTS } = require('../src/media-reader.cjs');
+  assert.ok(mac.includes("'" + DIGESTS.darwin + "'"), 'the reviewed macOS FFmpeg');
+  // A dry run may pick systems; a pushed tag (not workflow_dispatch) always runs all three.
+  for (const job of ['build', 'linux', 'mac']) {
+    const text = yml.slice(yml.indexOf('\n  ' + job + ':'));
+    assert.match(text.split('\n    steps:')[0], new RegExp("if: github\\.event_name != 'workflow_dispatch' \\|\\| contains\\(inputs\\.systems, '" + (job === 'build' ? 'windows' : job) + "'\\)"), job);
+  }
+  assert.match(yml, /default: windows,linux,mac/);
+  const names = require('../tools/release-names.cjs').macNames('9.9.9');
+  assert.ok(require('../src/updater.cjs').MAC_DMG.test(names[0]));
 });

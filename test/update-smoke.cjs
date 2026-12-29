@@ -18,7 +18,8 @@ const linux=process.platform!=='win32';
 const downloads=fs.mkdtempSync(path.join(os.tmpdir(),'gambit-downloads-'));
 app.setPath('downloads',downloads);
 const shown=[],boxes=[];
-if(linux){shell.showItemInFolder=file=>{shown.push(file);};dialog.showMessageBox=async(win,box)=>{boxes.push(box||win);return {response:0};};}
+const mac=process.platform==='darwin';
+if(linux){shell.showItemInFolder=file=>{shown.push(file);};shell.openPath=async file=>{shown.push(file);return '';};dialog.showMessageBox=async(win,box)=>{boxes.push(box||win);return {response:0};};}
 const src = process.argv.includes('--archive')?path.join(root,'dist','Maxwell','resources/app.asar/src'):path.join(root,'src');
 const { Host } = require(path.join(src,'host.cjs'));
 const { createWindow } = require(path.join(src,'window.cjs'));
@@ -28,7 +29,7 @@ const launched=[];let quit=0;
 updater.launchInstaller=async(...args)=>{launched.push(args);};
 updater.copyKind=()=>'installed';
 app.quit=()=>{quit++;};
-const name=linux?'maxwell_99.0.0_amd64.deb':'Gambit-Setup-99.0.0-x64.exe', bytes=Buffer.from('fixture installer');
+const name=mac?'Maxwell-99.0.0-mac-arm64.dmg':linux?'maxwell_99.0.0_amd64.deb':'Gambit-Setup-99.0.0-x64.exe', bytes=Buffer.from('fixture installer');
 fs.writeFileSync(path.join(share,name),bytes);
 fs.writeFileSync(path.join(share,name+'.sha256'),crypto.createHash('sha256').update(bytes).digest('hex')+'  '+name+'\r\n');
 cli.listModels = async ({id}) => cli.fallbackModels(id);
@@ -55,7 +56,7 @@ async function smoke() {
   assert.equal(await run('document.querySelector("details.upd-source").open'),false,'source settings start folded');
   await click('updateCheck');
   await until('document.querySelector("#popup [data-do=updateNow]")');
-  assert.match(await run('document.querySelector("#popup").innerText'),linux?/Maxwell 99\.0\.0 is available[\s\S]*Download update saves the checked \.deb/:/Maxwell 99\.0\.0 is available[\s\S]*No Setup pages to click through/);
+  assert.match(await run('document.querySelector("#popup").innerText'),mac?/Maxwell 99\.0\.0 is available[\s\S]*Download update saves the checked disk image/:linux?/Maxwell 99\.0\.0 is available[\s\S]*Download update saves the checked \.deb/:/Maxwell 99\.0\.0 is available[\s\S]*No Setup pages to click through/);
   assert.equal(await run('document.querySelector("#popup [data-do=updateNow]").innerText.trim()'),linux?'Download update':'Update now');
   assert.equal(host.db.prefs.update.source,'folder');
   fs.mkdirSync(path.join(root,'dist','preview'),{recursive:true});
@@ -75,11 +76,11 @@ async function smoke() {
     assert.equal(shown[0],path.join(downloads,name));
     assert.deepEqual(fs.readFileSync(shown[0]),bytes);
     assert.match(boxes[0].message,/Maxwell 99\.0\.0 is in your Downloads folder/);
-    assert.match(boxes[0].detail,/sudo apt install/);
+    assert.match(boxes[0].detail,mac?/Drag Maxwell from the disk image to Applications/:/sudo apt install/);
     assert.equal(launched.length,0,'nothing is installed on Linux');
     assert.equal(quit,0,'Maxwell stays open');
     assert.equal(await run('!!document.querySelector("#updating")'),false);
-    console.log('PASS · On Linux the Update to … pill downloads, verifies and saves the .deb in Downloads');
+    console.log('PASS · On '+(mac?'macOS':'Linux')+' the Update to … pill downloads, verifies and saves the '+(mac?'disk image':'.deb')+' in Downloads');
   }else{
   // One click on the pill: download, verify, then install with reopen and quit. No confirmation.
   for(let i=0;i<200&&!launched.length;i++)await wait(50);

@@ -11,10 +11,12 @@ function size({ cols, rows }) {
 }
 
 // Setup (0.62.0 and later) installs the runtime in app\terminal next to the
-// executable. The portable ZIP keeps it in tools beside the app folder.
-function ptyDirs(packaged, exe = process.execPath) {
-  const dirs = packaged ? [path.resolve(path.dirname(exe), 'terminal'), path.resolve(path.dirname(exe), '../tools')]
-    : [path.resolve(__dirname, '../dist/tools')];
+// executable. The portable ZIP keeps it in tools beside the app folder. In the macOS
+// app (1.0) it is in Contents/Resources/terminal, since Contents/MacOS holds only programs.
+function ptyDirs(packaged, exe = process.execPath, platform = process.platform) {
+  const dirs = !packaged ? [path.resolve(__dirname, '../dist/tools')]
+    : platform === 'darwin' ? [path.resolve(path.dirname(exe), '../Resources/terminal')]
+    : [path.resolve(path.dirname(exe), 'terminal'), path.resolve(path.dirname(exe), '../tools')];
   return dirs.map(base => path.join(base, 'node_modules', 'node-pty'));
 }
 

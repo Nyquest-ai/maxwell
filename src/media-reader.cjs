@@ -10,7 +10,9 @@ const { spawn } = require('node:child_process');
 const packaged = path.basename(path.dirname(__dirname)) === 'app.asar';
 const executable = path.join(__dirname, packaged ? '../../../..' : '../dist', 'tools/gambit-media/ffmpeg' + (process.platform === 'win32' ? '.exe' : ''));
 // The reviewed FFmpeg 9.0.2 from imageio-ffmpeg 0.8.2, for each system (Linux port: the manylinux_2_28 x86_64 wheel).
-const DIGESTS = { win32: '3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec', linux: '0d709a0bed1a43f24cd2c420878c63afea4580671b6949ad19ed124572f3bc3d' };
+const DIGESTS = { win32: '3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec', linux: '0d709a0bed1a43f24cd2c420878c63afea4580671b6949ad19ed124572f3bc3d',
+  // macOS on Apple silicon (1.0): ffmpeg-macos-aarch64-v9.0 from the macosx_12_0_arm64 wheel.
+  darwin: '591260c945d0eef150e3bf82b0ef988bd36a9cecc18ff05d6679617159f0a95e' };
 const sha256 = DIGESTS[process.platform] || '';
 const demuxers = new Map();
 for (const [format, suffixes] of Object.entries({

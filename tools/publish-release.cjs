@@ -1,7 +1,7 @@
 'use strict';
 // Publish dist/release/Maxwell-Setup-<version>-x64.exe and its .sha256 file as
 // the GitHub Release for tag v<version>. Push the tag first. The Linux .deb and
-// .tar.gz (1.0) go up too when they are in dist/release, each with its .sha256.
+// .tar.gz, and the macOS .dmg (1.0) go up too when they are in dist/release, each with its .sha256.
 //
 //   node tools/publish-release.cjs [version]
 //
@@ -39,10 +39,12 @@ function checked(file) {
 }
 const actual = checked(setup);
 // Linux packages: both or neither.
-const linux = names.linuxNames(version).map(name => path.join(dir, name)).filter(file => fs.existsSync(file));
-if (linux.length === 1) throw Error('Only ' + path.basename(linux[0]) + ' is in dist/release. Build both Linux packages.');
+const linuxFound = names.linuxNames(version).map(name => path.join(dir, name)).filter(file => fs.existsSync(file));
+if (linuxFound.length === 1) throw Error('Only ' + path.basename(linuxFound[0]) + ' is in dist/release. Build both Linux packages.');
+// The macOS disk image, when there is one; checked and uploaded like the Linux packages.
+const linux = [...linuxFound, ...names.macNames(version).map(name => path.join(dir, name)).filter(file => fs.existsSync(file))];
 const linuxHashes = new Map(linux.map(file => {
-  if (!fs.existsSync(file + '.sha256')) throw Error('Missing ' + path.relative(root, file + '.sha256') + '. Run node tools/release-checksum.cjs --linux.');
+  if (!fs.existsSync(file + '.sha256')) throw Error('Missing ' + path.relative(root, file + '.sha256') + '. Run node tools/release-checksum.cjs ' + (file.endsWith('.dmg') ? '--mac' : '--linux') + '.');
   return [path.basename(file), checked(file)];
 }));
 // The tag on GitHub must be this commit, and this copy must be up to date.
@@ -79,7 +81,8 @@ function token() {
   const uploads = [[path.basename(setup), () => fs.readFileSync(setup)], [path.basename(sum), () => fs.readFileSync(sum)],
     ...legacies.flatMap(legacy => [[legacy, () => fs.readFileSync(setup)], [legacy + '.sha256', () => Buffer.from(actual + '  ' + legacy + '\n')]]),
     ...linux.flatMap(file => [[path.basename(file), () => fs.readFileSync(file)], [path.basename(file) + '.sha256', () => fs.readFileSync(file + '.sha256')]])];
-  if (!linux.length) console.log('No Linux packages in dist/release; publishing the Windows files only.');
+  if (!linuxFound.length) console.log('No Linux packages in dist/release.');
+  if (linux.length === linuxFound.length) console.log('No macOS disk image in dist/release.');
   for (const [name, body] of uploads) {
     if (release.assets?.some(a => a.name === name)) { console.log('Already attached', name); continue; }
     const url = release.upload_url.replace(/\{.*$/, '') + '?name=' + encodeURIComponent(name);

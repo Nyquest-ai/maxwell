@@ -17,11 +17,16 @@ const SETUP = /^(?:Maxwell|Nyquest-Maxwell|Gambit)-Setup-(\d+)\.(\d+)\.(\d+)-x64
 const LINUX_DEB = /^maxwell_(\d+)\.(\d+)\.(\d+)_amd64\.deb$/;
 const LINUX_TAR = /^Maxwell-(\d+)\.(\d+)\.(\d+)-linux-x64\.tar\.gz$/;
 const LINUX_INSTALL = '/opt/Maxwell/maxwell';
-const PACKAGES = [SETUP, LINUX_DEB, LINUX_TAR];
+// macOS (1.0): one disk image for Apple silicon; the installed copy is in /Applications.
+const MAC_DMG = /^Maxwell-(\d+)\.(\d+)\.(\d+)-mac-arm64\.dmg$/;
+const MAC_INSTALL = '/Applications/Maxwell.app/Contents/MacOS/Maxwell';
+const PACKAGES = [SETUP, LINUX_DEB, LINUX_TAR, MAC_DMG];
+const systemOf = pattern => (pattern === MAC_DMG ? 'macOS' : 'Linux');
 // The release file this copy of Maxwell updates from. Through the exports, so a
 // smoke test that stands in for copyKind gets the matching package.
 function packageFor(platform = process.platform, kind = module.exports.copyKind(process.execPath, process.env, platform)) {
   if (platform === 'linux') return kind === 'installed' ? LINUX_DEB : LINUX_TAR;
+  if (platform === 'darwin') return MAC_DMG;
   return SETUP;
 }
 const rank = name => name.startsWith('Maxwell-') ? 2 : name.startsWith('Nyquest-Maxwell-') ? 1 : 0;
@@ -138,7 +143,7 @@ async function fromGithub({ repo, token, fetchImpl, credential, pattern = SETUP 
   if (!res.ok) throw Error('GitHub did not answer the update check (' + res.status + ').');
   const release = await res.json();
   const setup = (release.assets || []).filter(a => pattern.test(a.name)).sort((a, b) => preferNew(a.name, b.name))[0];
-  if (!setup) throw Error(pattern === SETUP ? 'The latest release has no Maxwell Setup file.' : 'The latest release has no Maxwell package for Linux.');
+  if (!setup) throw Error(pattern === SETUP ? 'The latest release has no Maxwell Setup file.' : 'The latest release has no Maxwell package for ' + systemOf(pattern) + '.');
   const sum = release.assets.find(a => a.name === setup.name + '.sha256');
   if (!sum) throw Error('The latest release has no checksum file for ' + setup.name + '.');
   return { version: versionOf(setup.name), name: setup.name, size: setup.size, notes: String(release.body || '').slice(0, 4000),
@@ -148,7 +153,7 @@ async function fromGithub({ repo, token, fetchImpl, credential, pattern = SETUP 
 function fromFolder(folder, pattern = SETUP) {
   if (!fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) throw Error('The update folder is not available.');
   const names = fs.readdirSync(folder).filter(name => pattern.test(name) && fs.existsSync(path.join(folder, name + '.sha256')));
-  if (!names.length) throw Error(pattern === SETUP ? 'The update folder has no Maxwell Setup file with a .sha256 file.' : 'The update folder has no Maxwell package for Linux with a .sha256 file.');
+  if (!names.length) throw Error(pattern === SETUP ? 'The update folder has no Maxwell Setup file with a .sha256 file.' : 'The update folder has no Maxwell package for ' + systemOf(pattern) + ' with a .sha256 file.');
   const name = names.sort((a, b) => compare(versionOf(b), versionOf(a)) || preferNew(a, b))[0];
   return { version: versionOf(name), name, size: fs.statSync(path.join(folder, name)).size, notes: '', title: 'Maxwell ' + versionOf(name),
     folder: { setup: path.join(folder, name), sum: path.join(folder, name + '.sha256') } };
@@ -267,6 +272,8 @@ function updateResult(argv = process.argv) {
 function copyKind(exe = process.execPath, env = process.env, platform = process.platform) {
   if (/^electron(\.exe)?$/i.test(path.basename(exe))) return 'source';
   // Linux: the .deb installs /opt/Maxwell; anything else is a folder from the .tar.gz.
+  // macOS: the copy in /Applications; anything else was opened from elsewhere.
+  if (platform === 'darwin') return path.posix.resolve(exe) === MAC_INSTALL ? 'installed' : 'portable';
   if (platform !== 'win32') return path.posix.resolve(exe) === LINUX_INSTALL ? 'installed' : 'portable';
   if (!env.LOCALAPPDATA) return 'portable';
   const installed = [['Maxwell', 'Maxwell.exe'], ['Gambit', 'Gambit.exe']]
@@ -286,4 +293,4 @@ function saveForInstall(file, downloads) {
   throw Error('Could not save the update in ' + downloads + '.');
 }
 
-module.exports = { packageFor, saveForInstall, SETUP, LINUX_DEB, LINUX_TAR, moveFormerRepo, FORMER_REPOS, updateResult, copyKind, compare, checksum, settings, checkSettings, check, download, launchInstaller, versionOf, TOKEN, REPO, DEFAULT_REPO };
+module.exports = { packageFor, saveForInstall, SETUP, LINUX_DEB, LINUX_TAR, MAC_DMG, moveFormerRepo, FORMER_REPOS, updateResult, copyKind, compare, checksum, settings, checkSettings, check, download, launchInstaller, versionOf, TOKEN, REPO, DEFAULT_REPO };

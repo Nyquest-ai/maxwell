@@ -18,13 +18,16 @@ const asar = require('@electron/asar');
 
 const root = path.resolve(__dirname, '..');
 const app = path.join(root, 'dist', 'Maxwell');
-const windows = process.platform === 'win32';
-const exe = path.join(app, windows ? 'Maxwell.exe' : 'maxwell');
-const NAME = path.basename(exe);
-const archive = path.join(app, 'resources', 'app.asar');
+const windows = process.platform === 'win32', mac = process.platform === 'darwin', linux = !windows && !mac;
+// macOS (1.0): Maxwell.app from tools/build-mac.cjs; the fuse wire is in Electron Framework.
+const bundle = path.join(app, 'Maxwell.app');
+const exe = mac ? path.join(bundle, 'Contents', 'MacOS', 'Maxwell') : path.join(app, windows ? 'Maxwell.exe' : 'maxwell');
+const wireFile = mac ? path.join(bundle, 'Contents', 'Frameworks', 'Electron Framework.framework', 'Versions', 'A', 'Electron Framework') : exe;
+const NAME = mac ? 'Maxwell.app' : path.basename(exe);
+const archive = mac ? path.join(bundle, 'Contents', 'Resources', 'app.asar') : path.join(app, 'resources', 'app.asar');
 const SENTINEL = 'dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX';
 // Index: run as node, cookie encryption, NODE_OPTIONS, --inspect, ASAR integrity, only app.asar.
-const WANT = { 0: '1', 2: '0', 3: '0', 4: windows ? '1' : '0', 5: '1' };
+const WANT = { 0: '1', 2: '0', 3: '0', 4: linux ? '0' : '1', 5: '1' };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function wire(bytes) {
@@ -78,10 +81,18 @@ async function main() {
   const results = [];
   const ok = line => { results.push(line); console.log('ok   ' + line); };
   try {
-    const bytes = fs.readFileSync(exe);
+    const bytes = fs.readFileSync(wireFile);
     const fuses = wire(bytes);
     for (const [i, v] of Object.entries(WANT)) assert.equal(fuses[i], v, 'Fuse ' + i + ' is ' + fuses[i] + ', expected ' + v + ' (wire ' + fuses + ')');
-    ok('fuses ' + fuses + ': run as Node on, NODE_OPTIONS off, --inspect off, ASAR integrity ' + (windows ? 'on' : 'off (not on Linux)') + ', only app.asar on');
+    ok('fuses ' + fuses + ': run as Node on, NODE_OPTIONS off, --inspect off, ASAR integrity ' + (linux ? 'off (not on Linux)' : 'on') + ', only app.asar on');
+    if (mac) {
+      // Info.plist ElectronAsarIntegrity: { "Resources/app.asar": { algorithm, hash } }.
+      const record = JSON.parse(spawnSync('plutil', ['-extract', 'ElectronAsarIntegrity', 'json', '-o', '-', path.join(bundle, 'Contents', 'Info.plist')], { encoding: 'utf8' }).stdout || '{}');
+      assert.deepEqual(Object.keys(record), ['Resources/app.asar'], 'Info.plist has no integrity record for app.asar');
+      assert.equal(record['Resources/app.asar'].algorithm, 'SHA256');
+      assert.equal(record['Resources/app.asar'].hash, headerHash(archive), 'The integrity record does not match app.asar');
+      ok('integrity record in Info.plist matches the app.asar header');
+    }
     if (windows) {
       const [record] = integrityRecord(bytes);
       assert.deepEqual({ file: record.file, alg: record.alg }, { file: 'resources\\app.asar', alg: 'SHA256' });
@@ -92,12 +103,13 @@ async function main() {
     const real = probe(exe, 60_000);
     assert.equal(real.line, require('../package.json').version, NAME + ' did not load its modules' + (real.timedOut ? ' (timed out)' : ' (exit ' + real.code + ')'));
     assert.equal(real.code, 0);
-    ok(NAME + ' loads its modules from ' + (windows ? 'the checked ' : '') + 'app.asar');
+    ok(NAME + ' loads its modules from ' + (linux ? '' : 'the checked ') + 'app.asar');
 
-    // A copy of the app without its app.asar.
+    // A copy of the app without its app.asar (macOS: the whole bundle, links kept).
     const copy = path.join(temp, 'changed-app');
-    linkTree(app, copy, path.join('resources', 'app.asar'));
-    if (!windows) {
+    if (mac) spawnSync('ditto', [bundle, path.join(copy, 'Maxwell.app')], { stdio: 'inherit' });
+    else linkTree(app, copy, path.join('resources', 'app.asar'));
+    if (linux) {
       // A loose app folder in place of app.asar, which would print the probe line if it ran.
       // The control: plain Electron, with its default app taken out, runs the same folder.
       const plain = path.join(temp, 'plain-electron'), electron = require('electron');
@@ -117,10 +129,10 @@ async function main() {
     const size = changed.readUInt32LE(12), at = changed.indexOf('"NOTICE"', 16);
     assert(at > 0 && at < 16 + size, 'No NOTICE entry in the app.asar header');
     changed[at + 6] = 'F'.charCodeAt(0);
-    fs.writeFileSync(path.join(copy, 'resources', 'app.asar'), changed);
-    const tampered = probe(path.join(copy, 'Maxwell.exe'), 30_000);
-    assert.equal(tampered.line, '', 'Maxwell.exe ran Maxwell with a changed app.asar');
-    assert(!tampered.timedOut && tampered.code !== 0, 'Maxwell.exe with a changed app.asar did not stop (exit ' + tampered.code + ')');
+    fs.writeFileSync(mac ? path.join(copy, 'Maxwell.app', 'Contents', 'Resources', 'app.asar') : path.join(copy, 'resources', 'app.asar'), changed);
+    const tampered = probe(mac ? path.join(copy, 'Maxwell.app', 'Contents', 'MacOS', 'Maxwell') : path.join(copy, 'Maxwell.exe'), 30_000);
+    assert.equal(tampered.line, '', NAME + ' ran Maxwell with a changed app.asar');
+    assert(!tampered.timedOut && tampered.code !== 0, NAME + ' with a changed app.asar did not stop (exit ' + tampered.code + ')');
     ok('a changed app.asar is refused before Maxwell runs (exit ' + tampered.code + ')');
     }
 

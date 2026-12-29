@@ -334,3 +334,27 @@ test('on Linux an installed copy updates from the .deb and a folder copy from th
   const tarReady = await updater.download(viaTar, { fetchImpl, tempDir: temp(t) });
   assert.equal(path.basename(updater.saveForInstall(tarReady.file, downloads)), 'Maxwell-1.0.0-linux-x64.tar.gz');
 });
+
+test('on macOS every copy updates from the Apple silicon disk image (1.0)', async t => {
+  assert.equal(updater.copyKind('/Applications/Maxwell.app/Contents/MacOS/Maxwell', {}, 'darwin'), 'installed');
+  assert.equal(updater.copyKind('/Users/pat/Downloads/Maxwell.app/Contents/MacOS/Maxwell', {}, 'darwin'), 'portable');
+  assert.equal(updater.copyKind('/Users/pat/maxwell/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron', {}, 'darwin'), 'source');
+  assert.equal(updater.packageFor('darwin', 'installed'), updater.MAC_DMG);
+  assert.equal(updater.packageFor('darwin', 'portable'), updater.MAC_DMG);
+  const names = require('../tools/release-names.cjs');
+  assert.ok(updater.MAC_DMG.test(names.macNames('1.0.0')[0]));
+  assert.equal(updater.versionOf('Maxwell-1.0.0-mac-arm64.dmg'), '1.0.0');
+  const dmg = Buffer.from('fake dmg');
+  const assets = [['Maxwell-Setup-1.0.0-x64.exe', setup], ['Maxwell-1.0.0-mac-arm64.dmg', dmg]]
+    .flatMap(([name, bytes], i) => [{ name, size: bytes.length, url: 'https://api.github.com/assets/' + (30 + i), bytes }, { name: name + '.sha256', size: 90, url: 'https://api.github.com/assets/' + (40 + i), sum: sumFile(bytes, name) }]);
+  const fetchImpl = async url => {
+    if (url.endsWith('/releases/latest')) return new Response(JSON.stringify({ tag_name: 'v1.0.0', assets: assets.map(({ name, size, url }) => ({ name, size, url })) }));
+    const a = assets.find(x => url === x.url);
+    return a ? new Response(a.bytes || a.sum) : new Response('', { status: 404 });
+  };
+  const found = await updater.check({ prefs: {}, current: '0.99.0', fetchImpl, pattern: updater.MAC_DMG });
+  assert.deepEqual([found.name, found.newer], ['Maxwell-1.0.0-mac-arm64.dmg', true]);
+  assert.deepEqual(fs.readFileSync((await updater.download(found, { fetchImpl, tempDir: temp(t) })).file), dmg);
+  const windowsOnly = async url => url.endsWith('/releases/latest') ? new Response(JSON.stringify({ assets: assets.slice(0, 2).map(({ name, size, url }) => ({ name, size, url })) })) : fetchImpl(url);
+  await assert.rejects(updater.check({ prefs: {}, current: '0.99.0', fetchImpl: windowsOnly, pattern: updater.MAC_DMG }), /no Maxwell package for macOS/);
+});

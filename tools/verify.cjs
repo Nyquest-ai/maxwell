@@ -114,11 +114,11 @@ const STEPS = [
     await must(await run(ffmpeg, ['-nostdin', '-loglevel', 'error', '-n', '-f', 'lavfi', '-i', 'color=c=blue:s=320x180:r=24:d=2', '-c:v', 'libvpx-vp9', path.join(fixtures, 'clip.webm')], log + '.clip'), 'video fixture');
     return 'PASS · and the file-smoke fixtures';
   } },
-  { name: 'build', label: process.platform === 'win32' ? 'npm run build' : 'node tools/build-linux.cjs', async run(log) {
-    await must(await node([process.platform === 'win32' ? 'build.cjs' : 'tools/build-linux.cjs'], log), 'build');
+  { name: 'build', label: { win32: 'npm run build', darwin: 'node tools/build-mac.cjs' }[process.platform] || 'node tools/build-linux.cjs', async run(log) {
+    await must(await node([{ win32: 'build.cjs', darwin: 'tools/build-mac.cjs' }[process.platform] || 'tools/build-linux.cjs'], log), 'build');
     return 'dist/Maxwell ' + require('../package.json').version;
   } },
-  { name: 'fuses', label: process.platform === 'win32' ? 'Built Maxwell.exe fuses and integrity' : 'Built maxwell fuses', async run(log) {
+  { name: 'fuses', label: { win32: 'Built Maxwell.exe fuses and integrity', darwin: 'Built Maxwell.app fuses and integrity' }[process.platform] || 'Built maxwell fuses', async run(log) {
     const result = await must(await node(['tools/fuse-check.cjs'], log, { timeout: 5 * 60_000 }), 'fuse check');
     return (/PASS · (\d+) checks/.exec(result.tail) || [])[0] || 'PASS';
   } },

@@ -47,6 +47,7 @@ function linuxFuses(bytes) {
 }
 
 // node-pty for this system: compiled by npm's node-gyp, then only what it loads.
+// macOS (1.0, tools/build-mac.cjs) also needs its spawn-helper program.
 function terminal(target) {
   const tools = path.join(dist, 'tools');
   directory(tools);
@@ -59,6 +60,7 @@ function terminal(target) {
   run(process.execPath, [gyp, 'rebuild'], { cwd: pty, env: { ...process.env, npm_config_loglevel: 'warn' } });
   const dest = path.join(target, 'terminal', 'node_modules', 'node-pty');
   const keep = rel => rel === 'package.json' || rel === 'LICENSE' || rel === path.join('build', 'Release', 'pty.node') ||
+    (process.platform === 'darwin' && rel === path.join('build', 'Release', 'spawn-helper')) ||
     (rel.startsWith('lib' + path.sep) && rel.endsWith('.js') && !/\.test\.js$|testUtils|windows|conpty|winpty/i.test(rel));
   for (const name of fs.readdirSync(pty, { recursive: true })) {
     if (!keep(name) || !fs.statSync(path.join(pty, name)).isFile()) continue;
@@ -66,6 +68,7 @@ function terminal(target) {
     fs.copyFileSync(path.join(pty, name), path.join(dest, name));
   }
   assert(fs.existsSync(path.join(dest, 'build', 'Release', 'pty.node')), 'The terminal runtime did not build.');
+  return dest;
 }
 
 async function build() {
@@ -154,5 +157,6 @@ function built() {
   assert.equal(version, manifest.version, 'dist/Maxwell is ' + version + ', not ' + manifest.version + '. Build again.');
 }
 
-if (process.argv.includes('--package-only')) { try { built(); packages(); } catch (error) { console.error(error.message); process.exitCode = 1; } }
+if (require.main !== module) module.exports = { terminal };
+else if (process.argv.includes('--package-only')) { try { built(); packages(); } catch (error) { console.error(error.message); process.exitCode = 1; } }
 else build().catch(error => { console.error(error); process.exitCode = 1; });

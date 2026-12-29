@@ -30,8 +30,13 @@ function nativeDialogs(win) {
   };
 }
 // hidden (0.89): started by Windows at sign-in, the window waits in the notification area.
+// macOS (1.0) keeps the standard menus: without an Edit menu, Cmd+C, Cmd+V and the
+// other text keys do nothing in Maxwell's fields, and Cmd+Q needs the app menu.
+function macMenu() {
+  return [{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'viewMenu', submenu: [{ role: 'togglefullscreen' }] }, { role: 'windowMenu' }];
+}
 async function createWindow(host, show = true, { hidden = false } = {}) {
-  Menu.setApplicationMenu(null);
+  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate(macMenu()) : null);
   const theme = host.view().prefs.theme;
   const mode = resolveTheme(theme,require('electron').nativeTheme.shouldUseDarkColors);
   // Test windows (show=false) always use the default size.
@@ -194,10 +199,14 @@ async function createWindow(host, show = true, { hidden = false } = {}) {
           // Linux: the checked package goes to Downloads and the file manager shows it; the user installs it.
           if(process.platform!=='win32'){
             const saved=updater.saveForInstall(ready.file,app.getPath('downloads'));
-            require('electron').shell.showItemInFolder(saved);
+            const dmg=saved.endsWith('.dmg');
+            // macOS (1.0): the disk image opens in Finder; Linux shows the package in the file manager.
+            if(dmg)await require('electron').shell.openPath(saved);
+            else require('electron').shell.showItemInFolder(saved);
             const deb=saved.endsWith('.deb');
             await dialog.showMessageBox(win,{type:'info',title:'Maxwell',buttons:['OK'],message:'Maxwell '+ready.version+' is in your Downloads folder.',
-              detail:deb?'Open '+require('node:path').basename(saved)+' to install it with your software installer, or run: sudo apt install '+JSON.stringify(saved)+'. Then quit Maxwell (Ctrl + Q) and open it again.'
+              detail:dmg?'Drag Maxwell from the disk image to Applications and replace the old copy. Then quit Maxwell (Cmd + Q) and open it again. Chats and settings are kept.'
+                :deb?'Open '+require('node:path').basename(saved)+' to install it with your software installer, or run: sudo apt install '+JSON.stringify(saved)+'. Then quit Maxwell (Ctrl + Q) and open it again.'
                 :'Unpack '+require('node:path').basename(saved)+' and run maxwell from the new folder. Chats and settings are shared.'});
             return { value:{ saved } };
           }
