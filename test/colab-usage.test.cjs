@@ -2,6 +2,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {settings,reserve,status}=require('../src/colab-usage.cjs');
+const VISION=require('node:path').resolve(require('node:path').sep,'work','vision');
 const now=new Date(2026,11,9,12).getTime();
 const fixture=()=>({db:{prefs:{threshold:80}},extensions:{sessions:new Map()},save(){}});
 test('Colab counts notebook attempts across chats, never infers a CCU balance from calls',()=>{
@@ -143,11 +144,11 @@ test('A low balance on a GPU or TPU runtime waits for confirmation, once per rea
 });
 test('Usage shows the bridge owner only while the bridge runs',()=>{
   const h=fixture();
-  h.db.threads=[{uuid:'u1',title:'Train model',folder:'C:\\work\\vision',turns:[]}];
+  h.db.threads=[{uuid:'u1',title:'Train model',folder:VISION,turns:[]}];
   h.db.active='u1';
   assert.equal(status(h,now).owner,null);
   h.extensions.sessions.set('gambit-colab',{client:{connected:true},projectKey:'x'.repeat(64),items:{tools:[]},
-    owner:{uuid:'u1',id:'claude',folder:'C:\\work\\vision',connectedAt:now}});
+    owner:{uuid:'u1',id:'claude',folder:VISION,connectedAt:now}});
   assert.deepEqual(status(h,now).owner,{project:'vision',assistant:'Claude',chat:'Train model',connectedAt:now});
   h.extensions.sessions.get('gambit-colab').client.connected=false;
   assert.equal(status(h,now).owner,null);

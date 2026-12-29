@@ -218,7 +218,7 @@ async function runAcp(options) {
   if (id === 'opencode') env.OPENCODE_CONFIG_CONTENT = cli.opencodeConfig((await cli._internal.compat(id, found.path).catch(() => ({}))).version);
   if (!fs.statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw Error('Select an existing local project folder.');
   signal?.throwIfAborted();
-  const child = childProcess.spawn(found.path, slot ? options.agent.args : ['acp'], { cwd, shell: false, windowsHide: true, env, stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = childProcess.spawn(found.path, slot ? options.agent.args : ['acp'], { cwd, shell: false, windowsHide: true, env, stdio: ['pipe', 'pipe', 'pipe'], ...require('./platform.cjs').group() });
   const log = activityLog(cwd);
   let context, text = '', stderr = '', waiting = 0, sessionId = '', usage, idleTimer, ceiling, settled = false, thought = '', block = '';
   const seen = new Map(), asked = new Set();
@@ -402,7 +402,7 @@ async function forkSession({ id = 'antigravity', sessionId, cwd, folders, signal
   const name = id === 'opencode' ? 'OpenCode' : 'Antigravity';
   const found = await findCli(id);
   if (!found.available) throw Error(found.detail);
-  const child = childProcess.spawn(found.path, ['acp'], { cwd, shell: false, windowsHide: true, env: cli.childEnv(id), stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = childProcess.spawn(found.path, ['acp'], { cwd, shell: false, windowsHide: true, env: cli.childEnv(id), stdio: ['pipe', 'pipe', 'pipe'], ...require('./platform.cjs').group() });
   const rpc = peer(child, { onRequest: async () => ({ outcome: { outcome: 'cancelled' } }), onNotify() {} });
   child.stdin.on('error', () => {});
   child.stderr.on('data', () => {});

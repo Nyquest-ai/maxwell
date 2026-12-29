@@ -22,7 +22,7 @@ function fakeHost(threads, { running = [], reviews = {}, streams = {}, steer = [
 
 test('cards land in Needs you, Working, Ready to review and Done, newest first', () => {
   const threads = [
-    { uuid: 'run', title: 'Refactor', id: 'claude', turns: [], pending: { id: 'claude', at: now - 90_000, request: 'r1' }, updated: now - 90_000, folder: 'C:\\code\\shop' },
+    { uuid: 'run', title: 'Refactor', id: 'claude', turns: [], pending: { id: 'claude', at: now - 90_000, request: 'r1' }, updated: now - 90_000, folder: path.resolve(path.sep, 'code', 'shop') },
     { uuid: 'ask', title: 'Tests', id: 'codex', turns: [turn({ id: 'codex' })], pending: { id: 'codex', at: now - 30_000, request: 'r2' }, updated: now - 30_000 },
     { uuid: 'fail', title: 'Broken', id: 'grok', turns: [turn()], failure: 'Grok Build did not finish.', unread: true, updated: now - 5_000 },
     { uuid: 'stopped', title: 'Stopped one', id: 'grok', turns: [turn()], failure: 'Stopped. Check any project changes.', updated: now - 4_000 },

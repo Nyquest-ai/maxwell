@@ -43,7 +43,7 @@ test('Codex Cloud invocation: exec --cloud, environment on start, cloud resume, 
     assert.ok(!start.args.includes(flag) && !again.args.includes(flag), flag);
   }
   assert.throws(() => invocation('codex', 'x', '', false, '', undefined, false, '', { mode: 'resume', id: thread, fork: true }, [], [], native()), /Invalid session/);
-  assert.throws(() => invocation('codex', 'x', '', false, '', undefined, false, '', undefined, [{ mime: 'image/png', data: 'AA==' }], ['C:\\t\\a.png'], native()), /text only/);
+  assert.throws(() => invocation('codex', 'x', '', false, '', undefined, false, '', undefined, [{ mime: 'image/png', data: 'AA==' }], [require('node:path').resolve(require('node:path').sep, 't', 'a.png')], native()), /text only/);
 });
 
 test('a Codex Cloud run reports its thread and skips the reviewed-tools bridge', async t => {

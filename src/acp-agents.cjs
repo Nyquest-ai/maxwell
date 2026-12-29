@@ -178,11 +178,11 @@ async function probe(entry, { timeout = 120_000 } = {}) {
   const e = validate({ ...entry, slot: entry.slot || 'acp1', name: entry.name || 'Agent' });
   const { peer, PROTOCOL } = require('./acp.cjs');
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'maxwell-acp-probe-'));
-  const child = spawn(e.command, e.args, { cwd, shell: false, windowsHide: true, env: env(), stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(e.command, e.args, { cwd, shell: false, windowsHide: true, env: env(), stdio: ['pipe', 'pipe', 'pipe'], ...require('./platform.cjs').group() });
   let stderr = '', timer;
   child.stderr.setEncoding('utf8').on('data', c => { stderr = (stderr + c).slice(-4000); });
   const rpc = peer(child, { onRequest: async () => { throw Object.assign(Error('Method not found'), { code: -32601 }); }, onNotify() {}, onActivity() {} });
-  const end = () => { try { child.stdin.end(); } catch {} try { spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, stdio: 'ignore' }); } catch {} try { fs.rmSync(cwd, { recursive: true, force: true }); } catch {} };
+  const end = () => { try { child.stdin.end(); } catch {} require('./platform.cjs').stopTree(child, { sync: true }); try { fs.rmSync(cwd, { recursive: true, force: true }); } catch {} };
   try {
     const init = await Promise.race([
       rpc.request('initialize', { protocolVersion: PROTOCOL, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },

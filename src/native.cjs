@@ -27,9 +27,7 @@ function loadPty(packaged, exe = process.execPath, exists = require('node:fs').e
 // PowerShell is the one shell. Only the host picks it: Windows PowerShell from
 // the system folder, never a name looked up on PATH.
 function powershell(env = process.env) {
-  const root = env.SystemRoot || env.SYSTEMROOT || '';
-  if (!/^[a-z]:\\[^"<>|?*]*$/i.test(root)) return '';
-  return path.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  return require('./platform.cjs').plainShell({ platform: 'win32', env })?.path || '';
 }
 
 // A plain shell sees what a normal PowerShell window would, without
@@ -68,18 +66,20 @@ function attachNative(win, host, electron = require('electron'), load = loadPty)
       const view = host.view();
       const cwd = view.chat.folder || host.blank;
       if (!path.isAbsolute(cwd) || /^[\\/]{2}/.test(cwd) || !(await fs.stat(cwd)).isDirectory()) throw Error();
-      const cli = shell ? { available: !!powershell(), path: powershell() } : (await host.cli.discover())[id];
+      // The plain shell (id 'powershell' for every system): PowerShell on Windows, the login shell elsewhere.
+      const plain = shell ? require('./platform.cjs').plainShell() : null;
+      const cli = shell ? { available: !!plain, path: plain?.path || '' } : (await host.cli.discover())[id];
       if (session !== owner || web.isDestroyed() || host.active) throw Error();
-      if (!cli?.available || !path.isAbsolute(cli.path) || !/\.exe$/i.test(cli.path)) {
+      if (!cli?.available || !path.isAbsolute(cli.path) || (process.platform === 'win32' && !/\.exe$/i.test(cli.path))) {
         session = null;
-        return { error: shell ? 'Windows PowerShell was not found on this PC.' : 'CLI unavailable. Check Connections.' };
+        return { error: shell ? (process.platform === 'win32' ? 'Windows PowerShell was not found on this PC.' : 'No shell was found on this computer.') : 'CLI unavailable. Check Connections.' };
       }
       const env = { ...(shell ? shellEnv() : childEnv(id, view.configs?.[id]?.effort)), TERM: 'xterm-256color', COLORTERM: 'truecolor' };
       delete env.NO_COLOR;
       // Only persisted, validated options can influence the interactive client.
       const saved = shell ? undefined : view.configs?.[id];
       let args;
-      try { args = shell ? ['-NoLogo'] : saved ? cliModelArgs(id, saved.model, saved.effort) : []; }
+      try { args = shell ? plain.args : saved ? cliModelArgs(id, saved.model, saved.effort) : []; }
       catch {
         session = null;
         return { error: 'Check the selected model and reasoning level, then reopen the terminal.' };
@@ -88,12 +88,12 @@ function attachNative(win, host, electron = require('electron'), load = loadPty)
       try { runtime = load(app.isPackaged); }
       catch {
         session = null;
-        return { error: 'The terminal runtime is not installed. Update with Setup 0.62.0 or later, or keep the tools folder next to a portable copy.' };
+        return { error: process.platform === 'win32' ? 'The terminal runtime is not installed. Update with Setup 0.62.0 or later, or keep the tools folder next to a portable copy.' : 'The terminal runtime is not part of this copy of Maxwell.' };
       }
       const pty = owner.pty = runtime.spawn(cli.path, args, {
         // The pinned Windows runtime includes conpty.dll. Using it avoids
         // the system backend's console reattachment race on manual stop.
-        name: 'xterm-256color', cwd, cols: data.cols, rows: data.rows, env, useConpty: true, useConptyDll: true
+        name: 'xterm-256color', cwd, cols: data.cols, rows: data.rows, env, ...(process.platform === 'win32' && { useConpty: true, useConptyDll: true })
       });
       pty.on?.('error', () => {
         if (session !== owner) return;

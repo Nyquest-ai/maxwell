@@ -133,7 +133,7 @@ test('crash log scrubs paths, user names, addresses and secrets and keeps Maxwel
   const tmp = fs.mkdtempDisposableSync(path.join(__dirname, 'relay-host-test-'));
   t.after(() => tmp.remove());
   const user = os.userInfo().username;
-  const error = new TypeError('Cannot read ' + os.homedir() + '\\secret.txt for ' + user + ' at https://example.com/x?k=1 key sk-abcdefghijklmnop me@example.com');
+  const error = new TypeError('Cannot read ' + path.join(os.homedir(), 'secret.txt') + ' for ' + user + ' at https://example.com/x?k=1 key sk-abcdefghijklmnop me@example.com');
   error.code = 'E_TEST';
   error.stack = 'TypeError: x\n    at run (C:\\Users\\someone\\Gambit\\src\\host.cjs:120:5)\n    at node:internal/process:1:1\n    at Object.<anonymous> (C:\\app\\src\\ui.js:9:2)';
   const item = crashLog.record(tmp.path, 'main', error, '0.21.0', 5);

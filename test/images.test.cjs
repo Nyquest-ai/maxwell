@@ -31,12 +31,12 @@ test('pictures are identified from their bytes and limited in size and count', (
 });
 
 test('Codex gets picture files, Claude a structured message, Antigravity print mode none', () => {
-  const file = path.join('C:\\', 'Temp', 'gambit-images-x', 'picture-1.png');
+  const file = path.resolve(path.sep, 'Temp', 'gambit-images-x', 'picture-1.png');
   const codex = invocation('codex', 'hi', '', false, '', undefined, false, '', undefined, [picture], [file]).args;
   assert.deepEqual(codex.slice(-3), ['--image', file, '-']);
   const resume = invocation('codex', 'hi', '', false, '', undefined, false, '', { mode: 'resume', id: ID }, [picture], [file]).args;
   assert.deepEqual(resume.slice(-4), ['--image', file, ID, '-']);
-  assert.throws(() => invocation('codex', 'hi', '', false, '', undefined, false, '', undefined, [picture], ['C:\\a,b.png']));
+  assert.throws(() => invocation('codex', 'hi', '', false, '', undefined, false, '', undefined, [picture], [path.resolve(path.sep, 'a,b.png')]));
 
   const claude = invocation('claude', 'hi', '', false, '', undefined, false, '', undefined, [picture]);
   assert.equal(claude.args[claude.args.indexOf('--input-format') + 1], 'stream-json');

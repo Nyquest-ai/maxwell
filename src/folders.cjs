@@ -15,19 +15,16 @@ const path = require('node:path');
 const MAX = 8;
 
 function check(ok, message) { if (!ok) throw Error(message); }
-const key = dir => path.resolve(dir).replace(/[\\/]+$/, '').toLowerCase();
-function under(parent, child) {
-  const p = key(parent), c = key(child);
-  return c === p || c.startsWith(p + path.sep);
-}
+// Paths compare as the system does (0.100): ignoring case on Windows and macOS only.
+const platform = require('./platform.cjs');
+const key = dir => platform.folderKey(dir);
+const under = (parent, child) => platform.within(parent, child);
 
 // Folders that are never offered, whatever the user picks: whole drives, the
 // user profile itself, and system, program and app-settings folders under it.
+// Each system's list is in platform.cjs.
 function protectedFolders(env = process.env, home = os.homedir()) {
-  const exact = [home].filter(Boolean);
-  const trees = [env.SystemRoot || env.windir || 'C:\\Windows', env.ProgramFiles, env['ProgramFiles(x86)'], env.ProgramData,
-    home && path.join(home, 'AppData'), env.APPDATA, env.LOCALAPPDATA].filter(Boolean);
-  return { exact, trees };
+  return platform.protectedFolders({ env, home });
 }
 
 // Why a folder cannot be added, or '' when it can.
@@ -37,8 +34,9 @@ function refusal(dir, { env, home, exists = d => fs.statSync(d, { throwIfNoEntry
   const full = path.resolve(dir);
   if (key(full) === key(path.parse(full).root)) return 'Choose a folder, not a whole drive.';
   const { exact, trees } = protectedFolders(env, home);
-  if (exact.some(d => key(d) === key(full))) return 'Choose a folder inside your user folder, not the whole user folder.';
-  if (trees.some(d => under(d, full))) return 'Maxwell does not share Windows, program or app-settings folders with assistants.';
+  if (key(home || os.homedir()) === key(full)) return 'Choose a folder inside your user folder, not the whole user folder.';
+  if (exact.some(d => key(d) === key(full))) return 'Choose a folder, not a whole drive.';
+  if (trees.some(d => under(d, full))) return 'Maxwell does not share ' + platform.systemWords() + ' with assistants.';
   if (!exists(full)) return 'This folder no longer exists.';
   return '';
 }

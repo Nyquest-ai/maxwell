@@ -65,7 +65,7 @@ test('/UPDATE skips the Install page and closes only after a successful install 
   assert.match(look, /!macro LOOK_FAILED\s*\n\s*\$\{If\} \$quick == 1\s*\n\s*Quit/);
 });
 
-test('the updater tells an installed copy from a portable or source one', () => {
+test('the updater tells an installed copy from a portable or source one', { skip: process.platform !== 'win32' && 'Windows Setup layout' }, () => {
   const env = { LOCALAPPDATA: 'C:\\Users\\a\\AppData\\Local' };
   assert.equal(updater.copyKind('C:\\Users\\a\\AppData\\Local\\Programs\\Maxwell\\app\\Maxwell.exe', env), 'installed');
   assert.equal(updater.copyKind('c:\\users\\A\\appdata\\local\\programs\\maxwell\\APP\\maxwell.exe', env), 'installed');

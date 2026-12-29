@@ -276,7 +276,7 @@ test('a brought-in chat continues its CLI session with only the new message, the
   await assert.rejects(host.gatherImport({ sources: ['claude'], days: 7 }), /how far back/);
 });
 
-test('shortcuts go to a backup and come back, startup entries too; Maxwell and shared ones stay', async t => {
+test('shortcuts go to a backup and come back, startup entries too; Maxwell and shared ones stay', { skip: process.platform !== 'win32' && 'Windows Start menu and startup entries' }, async t => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'maxwell-shortcuts-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const home = path.join(root, 'home'), appdata = path.join(home, 'AppData', 'Roaming'), desktop = path.join(home, 'Desktop');

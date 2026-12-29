@@ -313,7 +313,8 @@ async function launchInstall({ id }) {
 // Maxwell started with. Read the saved user and machine PATH when needed.
 let freshPath = null;
 async function savedPath() {
-  if (process.platform !== 'win32') return [];
+  // Linux and macOS: the usual install folders a desktop launch leaves out of PATH.
+  if (process.platform !== 'win32') return require('./platform.cjs').userBinDirs();
   if (freshPath) return freshPath;
   const shell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   const command = "[Environment]::GetEnvironmentVariable('Path','User') + ';' + [Environment]::GetEnvironmentVariable('Path','Machine')";
@@ -662,6 +663,8 @@ function childEnv(id, effort) {
         // Maxwell sets OpenCode's inline config itself (0.68); an inherited one must not loosen it.
         /^OPENCODE_(CONFIG_CONTENT|PERMISSION)$/i.test(key)) delete env[key];
   }
+  // Linux and macOS: CLIs written in JavaScript find node in the usual install folders.
+  if (process.platform !== 'win32') env.PATH = require('./platform.cjs').withUserPath(env.PATH);
   return env;
 }
 
@@ -748,17 +751,9 @@ function agyFailure(reason, denied, finished) {
   return failure('antigravity', reason);
 }
 
-function terminate(child) {
-  if (!child.pid || child.exitCode != null || child.signalCode != null) return;
-  if (process.platform === 'win32') {
-    // The CLI may have launched subprocesses. End this specific run's tree.
-    const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
-    const fallback = () => { if (child.exitCode == null) child.kill(); };
-    const kill = childProcess.spawn(exe, ['/pid', String(child.pid), '/t', '/f'],
-      { shell: false, windowsHide: true, stdio: 'ignore', timeout: 4000 });
-    kill.on('error', fallback).on('exit', code => { if (code !== 0) fallback(); });
-  } else child.kill('SIGKILL');
-}
+// The CLI may have launched subprocesses. End this specific run's tree (taskkill /t on
+// Windows, the run's process group on Linux and macOS).
+function terminate(child) { require('./platform.cjs').stopTree(child); }
 
 // Single shared process lifecycle for agent runs and quota reads.
 async function execute({ id, cwd, signal, timeout, idle = false, maxDuration = 0, args, input, hold = false, onSpawn, onChunk, finish, effort, extraEnv }) {
@@ -771,7 +766,7 @@ async function execute({ id, cwd, signal, timeout, idle = false, maxDuration = 0
   signal?.throwIfAborted();
   return new Promise((resolve, reject) => {
     const child = childProcess.spawn(cli.path, args, {
-      cwd, shell: false, windowsHide: true, env: { ...childEnv(id, effort), ...extraEnv }, stdio: ['pipe', 'pipe', 'pipe']
+      ...require('./platform.cjs').group(), cwd, shell: false, windowsHide: true, env: { ...childEnv(id, effort), ...extraEnv }, stdio: ['pipe', 'pipe', 'pipe']
     });
     let settled = false;
     let size = 0;

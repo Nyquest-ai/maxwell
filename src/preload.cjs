@@ -1,6 +1,8 @@
 'use strict';
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('relay',{
+  // Linux port: which system Maxwell runs on, for labels such as the terminal's shell.
+  system:process.platform,
   files:async (op,data={})=>{
     const reply=await ipcRenderer.invoke('relay:files',op,data);
     if(reply.error)throw Error(reply.error);

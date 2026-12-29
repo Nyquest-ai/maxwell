@@ -526,7 +526,7 @@ function composer() {
     (projectCapable(id)&&c.folder&&!c.worktree?btn('compareNew','compare','','folder branchBtn','Compare · send one task to two or three assistants, each on its own branch'):'')+
     (projectCapable(id)?btn('edits',state.edits?'edit':'shield',accessLabel[state.accessLevel]||'Read only','permission','Change agent access · '+(accessLabel[state.accessLevel]||'Read only')):'')+
     optionsButton(c)+
-    '<span class="grow"></span>'+(agents.includes(id)&&!isAcp(id)?mini('terminal','terminal','Open '+metalabel(id)+' in a terminal, for anything interactive. Ctrl + ` opens PowerShell'):'')+
+    '<span class="grow"></span>'+(agents.includes(id)&&!isAcp(id)?mini('terminal','terminal','Open '+metalabel(id)+' in a terminal, for anything interactive. Ctrl + ` opens '+(window.relay?.system&&window.relay.system!=='win32'?'a terminal':'PowerShell')):'')+
     (followUp&&canSteer()?btn('steer','right','<span>Steer</span>','followUp','Add this to the reply while it works, without stopping it · Enter'):'')+
     (followUp?btn('queueSend','clock',canSteer()?'':'<span>Send next</span>','followUp'+(canSteer()?' compact':''),'Send next · after this reply finishes'+(canSteer()?'':' · Enter'))+btn('interrupt','hand',canSteer()?'':'<span>Stop &amp; send</span>','followUp'+(canSteer()?' compact':''),'Stop & send · stop this reply and send your update with what it has done so far'):'')+
     (running?btn('stop','stop','','send stop','Stop reply'):btn('send','up','','send primary','Send message'));
@@ -2001,7 +2001,7 @@ async function menuDo(key,ctx){
       const id=ctx.id;
       if(arg==='new')return change('new',{id},true);
       if(arg==='switch')return invoke('switch',id);
-      if(arg==='terminal')return isAcp(id)?say('Open a terminal from the PowerShell button and run the agent there.'):state.connections[id].available?window.openTerminal(id):setup(id);
+      if(arg==='terminal')return isAcp(id)?say('Open a terminal from the '+(window.relay?.system&&window.relay.system!=='win32'?'Terminal':'PowerShell')+' button and run the agent there.'):state.connections[id].available?window.openTerminal(id):setup(id);
       if(arg==='options')return invoke('agentOptions');
       if(arg==='abilities')return abilities(id);
       if(arg==='tools')return invoke('library',id);

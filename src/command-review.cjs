@@ -28,18 +28,7 @@ const commandToolSchema = {
   }
 };
 
-function terminateTree(child) {
-  if (!child?.pid || child.exitCode != null || child.signalCode != null) return;
-  if (process.platform === 'win32') {
-    const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
-    const fallback = () => { if (child.exitCode == null) child.kill(); };
-    const killer = childProcess.spawn(exe, ['/pid', String(child.pid), '/t', '/f'],
-      { shell: false, windowsHide: true, stdio: 'ignore', timeout: 4000 });
-    killer.on('error', fallback).on('exit', code => { if (code !== 0) fallback(); });
-  } else {
-    child.kill('SIGKILL');
-  }
-}
+function terminateTree(child) { require('./platform.cjs').stopTree(child); }
 
 function validateCommandArgs(args) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) {
@@ -119,6 +108,7 @@ function runApprovedCommand({ command, cwd, expectedDir, signal, timeoutMs = DEF
       shell: false,
       windowsHide: true,
       ...(isWin && { windowsVerbatimArguments: true }),
+      ...require('./platform.cjs').group(),
       env: childEnv('antigravity'),
       stdio: ['ignore', 'pipe', 'pipe']
     });

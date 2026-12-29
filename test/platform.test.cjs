@@ -1,0 +1,65 @@
+'use strict';
+// The Linux port: what differs between Windows, Linux and macOS, each tested on every system.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
+const platform = require('../src/platform.cjs');
+
+test('folders compare as each system does: case matters only on Linux', () => {
+  assert.equal(platform.folderKey('C:\\Code\\Shop\\', 'win32'), 'c:\\code\\shop');
+  assert.equal(platform.folderKey('C:\\', 'win32'), 'c:\\');
+  assert.equal(platform.folderKey('/home/pat/Shop/', 'linux'), '/home/pat/Shop');
+  assert.equal(platform.folderKey('/Users/pat/Shop/', 'darwin'), '/users/pat/shop');
+  assert.equal(platform.folderKey('/', 'linux'), '/');
+  assert.equal(platform.within('/home/pat/shop', '/home/pat/shop/src', 'linux'), true);
+  assert.equal(platform.within('/home/pat/shop', '/home/pat/Shop/src', 'linux'), false);
+  assert.equal(platform.within('/home/pat/shop', '/home/pat/shopping', 'linux'), false);
+  assert.equal(platform.within('/Users/pat/shop', '/users/PAT/shop/src', 'darwin'), true);
+  assert.equal(platform.within('C:\\Code', 'c:\\code\\app', 'win32'), true);
+  assert.equal(platform.within('/', '/etc', 'linux'), true);
+});
+
+test('protected folders: the system, programs, settings and keys on each system', () => {
+  const linux = platform.protectedFolders({ platform: 'linux', env: { XDG_CONFIG_HOME: '/home/pat/cfg' }, home: '/home/pat' });
+  for (const d of ['/etc', '/usr', '/root', '/home/pat/.ssh', '/home/pat/.config', '/home/pat/cfg']) assert.ok(linux.trees.includes(d), d);
+  for (const d of ['/home/pat', '/home', '/mnt']) assert.ok(linux.exact.includes(d), d);
+  assert.ok(!linux.trees.includes('/tmp') && !linux.trees.includes('/home/pat/code'));
+  const mac = platform.protectedFolders({ platform: 'darwin', env: {}, home: '/Users/pat' });
+  for (const d of ['/System', '/Library', '/Applications', '/Users/pat/Library', '/Users/pat/.ssh']) assert.ok(mac.trees.includes(d), d);
+  const win = platform.protectedFolders({ platform: 'win32', env: { SystemRoot: 'C:\\Windows', LOCALAPPDATA: 'C:\\Users\\pat\\AppData\\Local' }, home: 'C:\\Users\\pat' });
+  assert.deepEqual(win.exact, ['C:\\Users\\pat']);
+  assert.ok(win.trees.includes('C:\\Users\\pat\\AppData') && win.trees.includes('C:\\Windows'));
+  assert.equal(platform.systemWords('win32'), 'Windows, program or app-settings folders');
+  assert.equal(platform.systemWords('linux'), 'system, program or app-settings folders');
+});
+
+test('stopping a run reaches its whole tree: taskkill on Windows, the process group elsewhere', () => {
+  const child = Object.assign(new EventEmitter(), { pid: 4321, exitCode: null, signalCode: null, killed: [], kill(s) { this.killed.push(s); } });
+  const killed = [];
+  platform.stopTree(child, { platform: 'linux', kill: (pid, sig) => killed.push([pid, sig]) });
+  assert.deepEqual(killed, [[-4321, 'SIGKILL']]);
+  // Without a group only the child is stopped.
+  platform.stopTree(child, { platform: 'darwin', kill: () => { throw Object.assign(Error('no group'), { code: 'ESRCH' }); } });
+  assert.deepEqual(child.killed, ['SIGKILL']);
+  const calls = [];
+  platform.stopTree(child, { platform: 'win32', env: { SystemRoot: 'C:\\Windows' }, sync: true, spawnSync: (exe, args) => { calls.push([exe, args]); return { status: 0 }; } });
+  assert.deepEqual(calls, [['C:\\Windows\\System32\\taskkill.exe', ['/pid', '4321', '/t', '/f']]]);
+  // A finished child is left alone.
+  platform.stopTree({ ...child, exitCode: 0 }, { platform: 'linux', kill: () => assert.fail('already exited') });
+  assert.deepEqual(platform.group('linux'), { detached: true });
+  assert.deepEqual(platform.group('win32'), {});
+});
+
+test('the usual install folders join PATH on Linux and macOS, after the user\'s own', () => {
+  const opts = { platform: 'linux', home: '/home/pat', readdir: () => ['v24.1.0', 'v24.10.0', 'junk'] };
+  const dirs = platform.userBinDirs(opts);
+  assert.deepEqual(dirs.slice(0, 2), ['/home/pat/.local/bin', '/home/pat/.npm-global/bin']);
+  assert.ok(dirs.indexOf('/home/pat/.nvm/versions/node/v24.10.0/bin') < dirs.indexOf('/home/pat/.nvm/versions/node/v24.1.0/bin'), 'newest nvm Node first');
+  assert.ok(dirs.includes('/snap/bin') && !dirs.includes('/opt/homebrew/bin'));
+  assert.ok(platform.userBinDirs({ ...opts, platform: 'darwin' }).includes('/opt/homebrew/bin'));
+  assert.deepEqual(platform.userBinDirs({ platform: 'win32', home: 'C:\\Users\\pat' }), []);
+  const joined = platform.withUserPath('/usr/bin:/home/pat/bin', opts).split(':');
+  assert.deepEqual(joined.slice(0, 3), ['/usr/bin', '/home/pat/bin', '/home/pat/.local/bin']);
+  assert.equal(joined.filter(d => d === '/usr/bin').length, 1);
+  assert.equal(platform.withUserPath('C:\\x', { platform: 'win32' }), 'C:\\x');
+});

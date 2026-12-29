@@ -2,7 +2,9 @@
 
 // The native UI has its own session. Nothing here writes the chat database.
 (() => {
-  const names = { codex: 'Codex', claude: 'Claude Code', antigravity: 'Antigravity', grok: 'Grok Build', opencode: 'OpenCode', powershell: 'PowerShell' };
+  // The plain shell is PowerShell on Windows and the login shell on Linux and macOS.
+  const shellName = window.relay?.system && window.relay.system !== 'win32' ? 'Terminal' : 'PowerShell';
+  const names = { codex: 'Codex', claude: 'Claude Code', antigravity: 'Antigravity', grok: 'Grok Build', opencode: 'OpenCode', powershell: shellName };
   let active;
   window.relay.onTerminal(event => active?.receive(event));
 
@@ -10,7 +12,7 @@
     if (active || !Object.hasOwn(names, id)) return;
     // PowerShell is a plain console: no CLI actions, handoffs or extensions.
     const shell = id === 'powershell';
-    if (shell && (tool || extension)) throw Error('PowerShell has no CLI tools.');
+    if (shell && (tool || extension)) throw Error(shellName + ' has no CLI tools.');
     if(extension&&!/^(?:plugin|skill|MCP server) [a-z0-9_.@-]+(?: from [a-z0-9_.@-]+)?$/i.test(extension))
       throw Error('Select an extension from the provider list.');
     const options = cliTools.filter(item => item.id === id);
@@ -53,12 +55,12 @@
     const get = name => dialog.querySelector('.nt-' + name);
     const state = get('state'), review = get('review'), input = dialog.querySelector('textarea');
     get('handoff').disabled=true;
-    dialog.querySelector('strong').textContent = shell ? 'PowerShell' : names[id] + ' terminal';
+    dialog.querySelector('strong').textContent = shell ? shellName : names[id] + ' terminal';
     if (shell || !options.length) get('actions').hidden = true;
     if (shell) {
       get('handoff').hidden = true;
       get('tochat').textContent = 'Add selection to message';
-      get('note').querySelector('span').innerHTML = '<b>Your PowerShell.</b> Commands run as you in this folder. Nothing reaches an assistant unless you add it to the message.';
+      get('note').querySelector('span').innerHTML = '<b>Your '+(shellName==='PowerShell'?'PowerShell':'shell')+'.</b> Commands run as you in this folder. Nothing reaches an assistant unless you add it to the message.';
     }
     const terminal = new window.Terminal({
       cursorBlink: true, fontSize: 15, scrollback: 10000, fontFamily: 'Cascadia Mono, Consolas, monospace',

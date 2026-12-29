@@ -169,7 +169,7 @@ test('Windows ConPTY round trip with a synthetic offline echo process', { skip: 
   assert.match(output, /ECHO:RELAY123/);
 });
 
-test('Setup installs the runtime next to the app; a portable copy keeps it in tools', () => {
+test('Setup installs the runtime next to the app; a portable copy keeps it in tools', { skip: process.platform !== 'win32' && 'Windows Setup layout' }, () => {
   const exe = 'C:\\Users\\a\\AppData\\Local\\Programs\\Gambit\\app\\Maxwell.exe';
   assert.deepEqual(ptyDirs(true, exe), [
     'C:\\Users\\a\\AppData\\Local\\Programs\\Gambit\\app\\terminal\\node_modules\\node-pty',
@@ -190,7 +190,8 @@ test('PowerShell comes from the system folder, never PATH, and drops Maxwell var
   assert.deepEqual(env, { PATH: 'p', OPENAI_API_KEY: 'mine' });
 });
 
-test('the PowerShell console starts in the chat folder without CLI settings or input', async () => {
+// The plain shell is PowerShell on Windows and the login shell on Linux and macOS.
+test('the plain shell starts in the chat folder without CLI settings or input', async () => {
   const { host, send, calls, win } = dummy();
   host.view = () => ({ chat: { folder: '' }, configs: { codex: { model: 'gpt-6.3-astra', effort: 'high' } } });
   host.cli.discover = async () => { throw Error('A shell must not look up CLIs.'); };
@@ -199,8 +200,9 @@ test('the PowerShell console starts in the chat folder without CLI settings or i
   assert.equal(result.model, '');
   assert.equal(result.effort, '');
   const [p] = calls;
-  assert.equal(p.file, powershell());
-  assert.deepEqual(p.args, ['-NoLogo']);
+  const plain = require('../src/platform.cjs').plainShell();
+  assert.equal(p.file, plain.path);
+  assert.deepEqual(p.args, process.platform === 'win32' ? ['-NoLogo'] : ['-l']);
   assert.equal(p.options.cwd, host.blank);
   assert.equal(p.options.env.NYQUEST_PAT, undefined);
   assert.equal(p.options.env.TERM, 'xterm-256color');
@@ -214,7 +216,7 @@ test('the PowerShell console starts in the chat folder without CLI settings or i
 test('a missing runtime explains how to get the terminal', async () => {
   const h = harness(() => { throw Object.assign(Error('gone'), { code: 'NO_PTY' }); });
   const result = await h.send('start', { ...request, id: 'powershell' });
-  assert.match(result.error, /terminal runtime is not installed/);
+  assert.match(result.error, process.platform === 'win32' ? /terminal runtime is not installed/ : /terminal runtime is not part of this copy/);
   assert.ok((await h.send('start', { ...request, id: 'powershell' })).error, 'a new attempt is allowed and reports the same');
   h.win.emit('closed');
 });
@@ -241,4 +243,17 @@ test('the trimmed runtime Setup installs runs a ConPTY session from app\\termina
   child._agent?._conoutSocketWorker?.dispose?.();
   child._agent?.inSocket?.destroy?.();
   t.after(() => { try { fs.rmSync(root, { recursive: true, force: true }); } catch { /* conpty.dll may stay loaded */ } });
+});
+
+// Linux port: the plain shell on Linux and macOS is the user's own listed login shell.
+test('on Linux and macOS the terminal opens the login shell, or bash, never an unlisted program', () => {
+  const { plainShell } = require('../src/platform.cjs');
+  const shells = () => '# /etc/shells\n/bin/sh\n/bin/bash\n/usr/bin/zsh\n';
+  const base = { platform: 'linux', env: {}, exists: () => true, shells };
+  assert.deepEqual(plainShell({ ...base, user: () => ({ shell: '/usr/bin/zsh' }) }), { name: 'Terminal', path: '/usr/bin/zsh', args: ['-l'] });
+  assert.equal(plainShell({ ...base, user: () => ({ shell: '/tmp/evil' }), env: { SHELL: '/tmp/evil' } }).path, '/bin/bash');
+  assert.equal(plainShell({ ...base, platform: 'darwin', user: () => ({ shell: '' }), env: { SHELL: '/bin/bash' } }).path, '/bin/bash');
+  assert.equal(plainShell({ ...base, user: () => { throw Error('no passwd entry'); }, exists: f => f === '/bin/sh' }).path, '/bin/sh');
+  assert.equal(plainShell({ ...base, exists: () => false, user: () => ({}) }), null);
+  assert.equal(plainShell({ platform: 'win32', env: { SystemRoot: 'C:\\Windows' } }).path, 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
 });

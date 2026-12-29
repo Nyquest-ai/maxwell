@@ -38,8 +38,9 @@ test('paths stay inside the project and skip git internals, secrets and Windows 
     assert.throws(() => resolve(root, secret), /secrets/, secret);
   for (const device of ['CON', 'src/nul.txt', 'trailing.'])
     assert.throws(() => resolve(root, device), /not allowed on Windows/, device);
-  // A junction inside the project that leads outside is refused.
-  execFileSync('cmd', ['/c', 'mklink', '/J', path.join(root, 'escape'), path.join(tmp, 'outside')], { stdio: 'ignore' });
+  // A junction (a symbolic link on Linux and macOS) inside the project that leads outside is refused.
+  if (process.platform === 'win32') execFileSync('cmd', ['/c', 'mklink', '/J', path.join(root, 'escape'), path.join(tmp, 'outside')], { stdio: 'ignore' });
+  else fs.symlinkSync(path.join(tmp, 'outside'), path.join(root, 'escape'), 'dir');
   assert.throws(() => resolve(root, 'escape/secret.txt'), /outside the project/);
 });
 

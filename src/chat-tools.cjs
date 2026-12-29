@@ -18,7 +18,8 @@ const TOOLS = [
       reason: { type: 'string', description: 'Why you need it, shown to the user' } }, required: ['chat'], additionalProperties: false } }
 ];
 
-const same = (a, b) => !!a && !!b && path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+// The same folder as this system sees it: case matters on Linux (the Linux port).
+const same = (a, b) => { const { folderKey } = require('./platform.cjs'); return !!a && !!b && folderKey(a) === folderKey(b); };
 const plain = (v, n) => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '';
 const last = t => Math.max(0, ...t.turns.map(x => x.at || 0));
 

@@ -744,7 +744,7 @@ test('a tool bridge reaches Codex and Claude Code as a per-run MCP server, never
   assert.equal(calls.at(-1).options.env.MCP_TOOL_TIMEOUT, process.env.MCP_TOOL_TIMEOUT);
 });
 
-test('Install uses only the publisher WinGet packages in a visible window and waits for it to close', async t => {
+test('Install uses only the publisher WinGet packages in a visible window and waits for it to close', { skip: process.platform !== 'win32' && 'WinGet' }, async t => {
   const { installCommand, launchInstall } = require('../src/cli.cjs');
   assert.match(installCommand('claude'), /winget install --id Anthropic\.ClaudeCode --exact --source winget/);
   assert.match(installCommand('antigravity'), /winget install --id Google\.AntigravityCLI --exact --source winget/);
