@@ -93,6 +93,7 @@ Six themes, each with its own logo colour, which also shows on the window, the t
 - **Every assistant's own features** inside Maxwell: plan mode, subagents, native review and forks, cloud tasks with their changes brought home, and pictures for all four coding assistants. See [platform parity](docs/PLATFORM-PARITY.md).
 - **Import** chats from ChatGPT, Claude and Grok exports, Gemini activity from Google Takeout, and Codex, Claude Code and Grok Build sessions.
 - **Updates within the hour**: an **Update** pill appears when a new release is out. On Windows one click installs it and reopens Maxwell where you left off; on macOS and Linux Maxwell downloads and checks the new package for you to install.
+- **[Maxwell Master](https://github.com/Nyquest-ai/maxwell-master)**, in its own repository: the edition that improves, tests, documents and prepares Maxwell's releases on its own, within budgets and rules. It is not for everyday use, since it works unattended and spends tokens from the accounts you connect. Stable Maxwell releases still need the maintainer's approval.
 
 ## Install
 
