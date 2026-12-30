@@ -46,9 +46,14 @@ test('tray: archived and temporary chats stay out, and the icon is the theme\'s 
   const dir = tmpDir(t), exe = path.join(dir, 'Maxwell.exe');
   fs.mkdirSync(path.join(dir, 'marks'));
   fs.writeFileSync(path.join(dir, 'marks', 'ink.ico'), 'ico');
-  assert.equal(shell.trayIconPath('ink', { packaged: true, exe }), path.join(dir, 'marks', 'ink.ico'));
-  assert.match(shell.trayIconPath('plum', { packaged: false, exe }), /branding[\\/]maxwell[\\/]plum\.ico$/);
-  assert.match(shell.trayIconPath('ink', { packaged: false, exe, src: dir }), /marks[\\/]ink\.png$/);
+  assert.equal(shell.trayIconPath('ink', { packaged: true, exe, platform: 'win32' }), path.join(dir, 'marks', 'ink.ico'));
+  assert.match(shell.trayIconPath('plum', { packaged: false, exe, platform: 'win32' }), /branding[\\/]maxwell[\\/]plum\.ico$/);
+  assert.match(shell.trayIconPath('ink', { packaged: false, exe, src: dir, platform: 'win32' }), /marks[\\/]ink\.png$/);
+  // macOS and Linux cannot load an .ico, so they get the PNG even where an .ico exists.
+  for (const platform of ['linux', 'darwin']) {
+    assert.match(shell.trayIconPath('ink', { packaged: true, exe, platform }), /src[\\/]marks[\\/]ink\.png$/);
+    assert.match(shell.trayIconPath('plum', { packaged: false, exe, platform }), /src[\\/]marks[\\/]plum\.png$/);
+  }
 });
 
 test('context meter: Codex\'s session file, Claude\'s per-message usage, and only sane numbers', t => {

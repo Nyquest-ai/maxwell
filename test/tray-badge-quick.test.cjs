@@ -42,7 +42,7 @@ test('badged icons are cached files, with the plain icon as the fallback', t => 
   let made = 0;
   const image = { isEmpty: () => false, resize: ({ width }) => ({ toBitmap: () => Buffer.alloc(width * width * 4) }) };
   const nativeImage = { createFromPath: () => { made++; return image; }, createFromBitmap: () => ({ toPNG: () => Buffer.from('png') }) };
-  const icon = badge.createBadges({ nativeImage, dir });
+  const icon = badge.createBadges({ nativeImage, dir, platform: 'win32' });
   assert.equal(icon('C:/x/dark.png', ''), 'C:/x/dark.png');
   assert.equal(icon('C:/x/dark.png', 'other'), 'C:/x/dark.png');
   const file = icon('C:/x/dark.png', 'review');
@@ -53,6 +53,42 @@ test('badged icons are cached files, with the plain icon as the fallback', t => 
   const broken = badge.createBadges({ nativeImage: { createFromPath: () => ({ isEmpty: () => true }) }, dir });
   assert.equal(broken('C:/x/light.png', 'working'), 'C:/x/light.png');
   assert.equal(badge.createBadges({ dir })('C:/x/a.png', 'working'), 'C:/x/a.png');
+});
+
+test('off Windows the badged icon is one .png at the icon\'s own size, since an .ico cannot be loaded there', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maxwell-badge-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const sizes = [];
+  const image = { isEmpty: () => false, getSize: () => ({ width: 48, height: 48 }), resize: ({ width }) => ({ toBitmap: () => Buffer.alloc(width * width * 4) }) };
+  const nativeImage = { createFromPath: () => image, createFromBitmap: (_b, { width }) => { sizes.push(width); return { toPNG: () => Buffer.from('png') }; } };
+  for (const platform of ['linux', 'darwin']) {
+    const file = badge.createBadges({ nativeImage, dir, platform })('/x/ink.png', 'working');
+    assert.equal(file, path.join(dir, 'ink-working.png'));
+    assert.equal(fs.readFileSync(file, 'utf8'), 'png');
+  }
+  assert.deepEqual(sizes, [48, 48]);
+});
+
+test('a badged icon the tray cannot load leaves the plain icon instead of throwing', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maxwell-badge-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let tray;
+  class Tray { constructor(image) { tray = this; this.image = image; }
+    setToolTip() {} on() {} destroy() {}
+    setImage(i) { if (typeof i === 'string') throw Error('Failed to load image from path'); this.image = i; } }
+  // macOS resizes the icon for the menu bar, so the plain icon is known by its mark, not by identity.
+  const plain = { plain: true, isEmpty: () => false, resize: ({ width }) => ({ plain: true, toBitmap: () => Buffer.alloc(width * width * 4) }) };
+  const electron = {
+    app: { isPackaged: false, setLoginItemSettings() {}, on() {}, removeListener() {} }, Tray, Menu: { buildFromTemplate: x => x },
+    globalShortcut: { register: () => true, unregister() {} },
+    // The badged file reads as empty, as an .ico does on Linux, so the shell passes its path on.
+    nativeImage: { createFromPath: file => file === 'x.png' ? plain : { isEmpty: () => true }, createFromBitmap: () => ({ toPNG: () => Buffer.from('png') }) }
+  };
+  const win = { isDestroyed: () => false, isMinimized: () => false, show() {}, focus() {}, close() {}, on() {}, webContents: { setZoomFactor() {}, on() {} } };
+  const host = { dir, db: { prefs: {}, active: 'a', threads: [{ uuid: 'a', title: 'Running', updated: 1 }] }, save() {}, busy: () => true };
+  require('../src/desktop-shell.cjs').createShell({ electron, win, host, icon: 'x.png', send() {} });
+  assert.ok(fs.readdirSync(path.join(dir, 'tray')).length, 'a badged icon was made');
+  assert.equal(tray.image.plain, true);
 });
 
 test('Quick entry sits centred near the top of the work area and sends only real text', () => {

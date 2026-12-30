@@ -3,6 +3,8 @@
 // green while replies run, none otherwise. Each state is a small .ico made from the
 // theme's icon at the sizes Windows uses for the notification area (100% to 200%),
 // with a dot drawn in the corner, so it stays sharp at every display scale.
+// macOS and Linux cannot load an .ico, so there the state is one .png at the theme
+// icon's own size.
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -47,8 +49,9 @@ function drawDot(bitmap, size, [r, g, b]) {
 // The status of the chats the tray shows: 'review', 'working' or ''.
 const trayState = chats => chats.some(c => c.review) ? 'review' : chats.some(c => c.running) ? 'working' : '';
 
-// The icon file for a state: the theme's own icon with no dot, else a cached .ico with one.
-function createBadges({ nativeImage, dir }) {
+// The icon file for a state: the theme's own icon with no dot, else a cached .ico
+// (Windows) or .png (macOS, Linux) with one.
+function createBadges({ nativeImage, dir, platform = process.platform }) {
   const made = new Map();
   return function icon(base, state) {
     if (!state || !Object.hasOwn(DOTS, state) || !nativeImage?.createFromPath) return base;
@@ -58,13 +61,15 @@ function createBadges({ nativeImage, dir }) {
     try {
       const source = nativeImage.createFromPath(base);
       if (source.isEmpty()) throw Error('No icon');
-      const images = SIZES.map(size => {
+      const dotted = size => {
         const bitmap = drawDot(Buffer.from(source.resize({ width: size, height: size, quality: 'best' }).toBitmap()), size, DOTS[state]);
         return { size, png: nativeImage.createFromBitmap(bitmap, { width: size, height: size }).toPNG() };
-      });
+      };
+      const windows = platform === 'win32', { width, height } = source.getSize?.() || {};
+      const data = windows ? icoFromPngs(SIZES.map(dotted)) : dotted(Math.min(width, height) || SIZES.at(-1)).png;
       fs.mkdirSync(dir, { recursive: true });
-      result = path.join(dir, path.basename(base).replace(/\.\w+$/, '') + '-' + state + '.ico');
-      fs.writeFileSync(result, icoFromPngs(images));
+      result = path.join(dir, path.basename(base).replace(/\.\w+$/, '') + '-' + state + (windows ? '.ico' : '.png'));
+      fs.writeFileSync(result, data);
     } catch { result = base; }
     made.set(key, result);
     return result;

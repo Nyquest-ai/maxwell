@@ -87,9 +87,11 @@ function trayMenu(chats, { quickKey = true, quickEntry = true, startWithWindows 
   return items;
 }
 // Maxwell's mark as a multi-size .ico: next to Maxwell.exe when installed, in
-// branding/ when run from source; the window's PNG otherwise.
-function trayIconPath(mode, { packaged, exe, src = __dirname } = {}) {
-  const candidates = [packaged && path.join(path.dirname(exe), 'marks', mode + '.ico'), path.join(src, '..', 'branding', 'maxwell', mode + '.ico'), path.join(src, 'marks', mode + '.png')].filter(Boolean);
+// branding/ when run from source; the window's PNG otherwise, and always on
+// macOS and Linux, which cannot load an .ico.
+function trayIconPath(mode, { packaged, exe, src = __dirname, platform = process.platform } = {}) {
+  const ico = platform === 'win32';
+  const candidates = [ico && packaged && path.join(path.dirname(exe), 'marks', mode + '.ico'), ico && path.join(src, '..', 'branding', 'maxwell', mode + '.ico'), path.join(src, 'marks', mode + '.png')].filter(Boolean);
   return candidates.find(file => fs.existsSync(file)) || candidates.at(-1);
 }
 
@@ -141,7 +143,11 @@ function createShell({ electron, win, host, icon, send, quickInfo, loginItem = L
   }
   function showIcon() {
     const file = badges(baseIcon, status);
-    if (tray && file !== iconFile) { tray.setImage(image(file)); iconFile = file; }
+    if (!tray || file === iconFile) return;
+    // This runs from the poll, so an icon the system cannot load must not throw: the plain icon stays.
+    try { tray.setImage(image(file)); }
+    catch { if (file !== baseIcon) try { tray.setImage(image(baseIcon)); } catch { /* keep the icon shown */ } }
+    iconFile = file;
   }
   function setTray(on, file) {
     if (on && !tray) {
