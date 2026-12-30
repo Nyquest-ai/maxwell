@@ -91,7 +91,11 @@ jobs:
       - name: Verify on macOS (check, tests, build, fuses, packaged UI tests)
         # A step that runs out of time fails the job (a job that runs out is only cancelled).
         timeout-minutes: 90
-        # Real macOS conditions: the default temporary folder, behind the /var link (1.1).
+        # The tests keep their sample projects in the temporary folder. The default one is in
+        # /var, a system folder Maxwell never shares with assistants, so they get their own;
+        # the macOS-only tests also use the real /tmp, /var/folders and ~/Documents (1.1).
+        env:
+          TMPDIR: ${{ runner.temp }}/
         run: npm run verify
       - name: Keep the macOS verify logs
         if: always()

@@ -7,7 +7,7 @@ const files=require('./projects.cjs');
 const catalog=require('./project-catalog.cjs');
 
 function check(ok,message='Unknown project action.') {if(!ok)throw Error(message);}
-const same=(a,b)=>a && b && (process.platform==='win32'?a.toLowerCase()===b.toLowerCase():a===b);
+const same=(a,b)=>a && b && (require('./platform.cjs').caseless()?a.toLowerCase()===b.toLowerCase():a===b);
 const root=host=>host.db.prefs.projectRoot||host.projectRoot;
 const sourceFor=(host,dir)=>host.db.links?.find(p=>same(p.dir,dir))?.source;
 // Swarm runs outside a library project (0.46) belong to the chat's folder, or to no folder.

@@ -136,7 +136,23 @@ function addonRoot(srcDir, p = PLATFORM) {
   return ps.resolve(srcDir, ...Array(p === 'darwin' ? 6 : 4).fill('..'));
 }
 
+// macOS's own links from the top of the disk: /var, /tmp and /etc lead into /private.
+// They belong to the system, so a path through them is read as the path they lead to
+// (1.1); every other link is still a link.
+const MAC_LINKS = ['/var', '/tmp', '/etc'];
+function systemPath(file, p = PLATFORM) {
+  if (p !== 'darwin' || typeof file !== 'string') return file;
+  const top = MAC_LINKS.find(d => file === d || file.startsWith(d + '/'));
+  return top ? '/private' + file : file;
+}
+// The temporary folder without those links, for Maxwell's own temporary files (1.1).
+function realTemp({ platform: p = PLATFORM, env = process.env, tmpdir = os.tmpdir, realpath = d => fs.realpathSync(d) } = {}) {
+  if (p !== 'darwin') return '';
+  try { const real = realpath(tmpdir()); if (real && real !== tmpdir()) { env.TMPDIR = real; return real; } } catch { /* Keep the system's. */ }
+  return '';
+}
+
 // The words for those folders in a refusal.
 const systemWords = (p = PLATFORM) => (p === 'win32' ? 'Windows, program or app-settings folders' : 'system, program or app-settings folders');
 
-module.exports = { PLATFORM, windows, mac, linux, caseless, folderKey, within, group, stopTree, protectedFolders, systemWords, userBinDirs, withUserPath, plainShell, passwordStore, addonRoot };
+module.exports = { PLATFORM, windows, mac, linux, caseless, folderKey, within, group, stopTree, protectedFolders, systemWords, userBinDirs, withUserPath, plainShell, passwordStore, addonRoot, systemPath, realTemp };

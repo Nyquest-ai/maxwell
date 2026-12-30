@@ -45,10 +45,14 @@ async function checkDrive(root,drives) {
   ensure(['2','3','5','6'].includes(type),'Choose a file on a local drive.');
 }
 async function local(file,drives=new Map()) {
+  const windows=process.platform==='win32';
+  // A file in /tmp or /var/folders on macOS: checked where the system's own link leads (1.1).
+  file=require('./platform.cjs').systemPath(file);
+  // Colons and device names are Windows rules (alternate streams, CON and others).
   ensure(typeof file==='string' && file.length<4096 && path.isAbsolute(file) &&
-    !/^[\\/]{2}/.test(file) && !file.slice(2).includes(':') && !file.includes('\0'));
+    !/^[\\/]{2}/.test(file) && !(windows&&file.slice(2).includes(':')) && !file.includes('\0'));
   ensure(!denied.test(path.basename(file)), 'Credential and key files cannot be previewed.');
-  ensure(!/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(path.basename(file)));
+  ensure(!windows||!/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(path.basename(file)));
   const {root}=path.parse(file);
   ensure(file===path.resolve(file));
   if(process.platform==='win32')await checkDrive(root,drives);
@@ -62,7 +66,7 @@ async function local(file,drives=new Map()) {
   // Also reject aliases, including paths that resolve to UNC locations.
   const real=path.resolve(await fsp.realpath(file));
   ensure(!/^[\\/]{2}/.test(real),'Choose a file on a local drive.');
-  ensure(real.toLowerCase()===path.resolve(file).toLowerCase());
+  ensure(require('./platform.cjs').folderKey(real)===require('./platform.cjs').folderKey(file));
   return stat;
 }
 async function checked(r) {

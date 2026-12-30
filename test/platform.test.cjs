@@ -82,3 +82,33 @@ test('the add-ons (FFmpeg, document tools) are found beside the app folder on ev
   assert.equal(platform.addonRoot('/x/relay/src', 'darwin'), '/x/relay/dist');
   assert.equal(platform.addonRoot('C:\\x\\relay\\src', 'win32'), 'C:\\x\\relay\\dist');
 });
+
+test('macOS system links: /var, /tmp and /etc read as /private, and the temporary folder without them (1.1)', () => {
+  const platform = require('../src/platform.cjs');
+  assert.equal(platform.systemPath('/var/folders/ab/T/shot.png', 'darwin'), '/private/var/folders/ab/T/shot.png');
+  assert.equal(platform.systemPath('/tmp', 'darwin'), '/private/tmp');
+  assert.equal(platform.systemPath('/etc/hosts', 'darwin'), '/private/etc/hosts');
+  for (const p of ['/variable/x', '/Users/me/tmp/x', '/private/var/x']) assert.equal(platform.systemPath(p, 'darwin'), p);
+  assert.equal(platform.systemPath('/var/x', 'linux'), '/var/x');
+  assert.equal(platform.systemPath('C:\\tmp', 'win32'), 'C:\\tmp');
+  const env = { TMPDIR: '/var/folders/ab/T/' };
+  assert.equal(platform.realTemp({ platform: 'darwin', env, tmpdir: () => '/var/folders/ab/T', realpath: () => '/private/var/folders/ab/T' }), '/private/var/folders/ab/T');
+  assert.equal(env.TMPDIR, '/private/var/folders/ab/T');
+  const same = { TMPDIR: '/Users/me/t' };
+  assert.equal(platform.realTemp({ platform: 'darwin', env: same, tmpdir: () => '/Users/me/t', realpath: d => d }), '');
+  assert.equal(same.TMPDIR, '/Users/me/t');
+  assert.equal(platform.realTemp({ platform: 'win32', env: {}, tmpdir: () => 'C:\\T', realpath: () => 'D:\\T' }), '');
+});
+
+// On a Mac (GitHub's runners too): the real /tmp and /var/folders, not a test folder (1.1).
+test('on macOS a file in /tmp or the system temporary folder opens for preview', { skip: process.platform !== 'darwin' }, async () => {
+  const fs = require('node:fs'), path = require('node:path'), { local } = require('../src/file-reader.cjs');
+  for (const base of ['/tmp', require('node:child_process').execFileSync('getconf', ['DARWIN_USER_TEMP_DIR'], { encoding: 'utf8' }).trim()]) {
+    const dir = fs.mkdtempSync(path.join(base, 'maxwell-mac-'));
+    try {
+      const file = path.join(dir, 'Screenshot: 10.42.png');
+      fs.writeFileSync(file, 'x');
+      assert.ok((await local(file)).isFile(), file);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+});

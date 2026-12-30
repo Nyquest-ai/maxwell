@@ -417,3 +417,19 @@ test('folder names follow each system: Windows rules on Windows and for new proj
   const missing = Object.assign(Error('ENOENT'), { code: 'ENOENT' });
   assert.equal(denied(missing, '/Users/me', 'darwin'), missing);
 });
+
+// GitHub's Mac runners (1.1): the Projects library where users have it, in ~/Documents,
+// not a test folder. Runs only on a Mac in CI, and removes what it made.
+test('on a Mac in CI the Projects library works in the real Documents folder', { skip: process.platform !== 'darwin' || !process.env.CI }, () => {
+  const os = require('node:os');
+  const root = path.join(os.homedir(), 'Documents', 'Maxwell CI ' + randomUUID().slice(0, 8));
+  try {
+    const dir = createProject(ensureRoot(root), 'Launch plan');
+    assert.equal(verifyProject(dir), dir);
+    assert.deepEqual(listProjects(root).map(p => p.name), ['Launch plan']);
+    const odd = path.join(root, 'Client | notes: v2.');
+    fs.mkdirSync(odd);
+    assert.equal(verifySource(odd), odd);
+    assert.equal(verifySource(root.toUpperCase()), root.toUpperCase());
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

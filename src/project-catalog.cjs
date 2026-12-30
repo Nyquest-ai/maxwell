@@ -7,7 +7,8 @@ const files=require('./projects.cjs');
 const {agents,thread,current}=require('./core.cjs');
 const web=require('./project-pages.cjs');
 
-const fold=s=>process.platform==='win32'?s.toLowerCase():s;
+// Paths compare as the system does: ignoring case on Windows and macOS (1.1).
+const fold=s=>require('./platform.cjs').caseless()?s.toLowerCase():s;
 const same=(a,b)=>!!(a&&b&&fold(a)===fold(b));
 const root=host=>host.db.prefs.projectRoot||host.projectRoot;
 const within=(base,p)=>same(base,p)||fold(p).startsWith(fold(base)+path.sep);

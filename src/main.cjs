@@ -1,6 +1,8 @@
 'use strict';
 const { app, BrowserWindow, safeStorage, dialog } = require('electron');
 const path = require('node:path');
+// macOS: Maxwell's own temporary files outside the /var link, so its link checks pass (1.1).
+require('./platform.cjs').realTemp();
 const { Host } = require('./host.cjs');
 const { createWindow } = require('./window.cjs');
 const cli = require('./cli.cjs');
