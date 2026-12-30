@@ -15,18 +15,19 @@ Only the latest release on the [Releases page](https://github.com/Nyquest-ai/max
 
 ## Security model
 
-Maxwell is a local Windows app. There is no Maxwell server or account.
+Maxwell is a local desktop app for Windows, macOS and Linux. There is no Maxwell server or account.
 
-- **Profile:** chats, settings, API keys and usage records are stored in one file encrypted with Windows data protection for your Windows account (Electron `safeStorage`), at `%APPDATA%\Maxwell\relay-v1.bin`, with three encrypted backups beside it.
+- **Profile:** chats, settings, API keys and usage records are stored in one encrypted file, `relay-v1.bin`, with three encrypted backups beside it (Electron `safeStorage`). On Windows it is in `%APPDATA%\Maxwell`, encrypted for your Windows account; on macOS in `~/Library/Application Support/Maxwell`, with a key in your login keychain; on Linux in `~/.config/Maxwell`, with your desktop keyring. On Linux Maxwell refuses to start without a keyring rather than store keys under a password anyone can read.
 - **No telemetry:** Maxwell sends no analytics, crash reports or usage data to its authors. See the privacy statement in the [README](README.md#privacy-statement) for every network connection it makes.
 - **Isolated windows:** the main window runs sandboxed with context isolation, no Node.js integration and a strict content security policy (no remote scripts and no network access from the page). Websites, previews and documents open in separate sandboxed sessions with permission requests denied and navigation guarded.
 - **Rendered content:** Markdown, HTML and SVG from replies and files are sanitized with DOMPurify before display; code highlighting, maths and diagrams never run content from the source.
 - **Assistant access:** coding assistants get the access level you choose for the chat (Read only, Project edits or Full access). Calls to Maxwell's own tools wait for your approval, high-risk commands from remote approvals still need approval in Maxwell, and edits can be reviewed and undone.
 - **Files:** file readers refuse links, junctions and paths outside the chosen folder or drive, and cap sizes before reading.
-- **Updates:** Maxwell installs only a download from the official GitHub release that matches its published SHA-256 checksum, and Setup verifies the installed files before updating them.
+- **Updates:** Maxwell uses only a download from the official GitHub release that matches its published SHA-256 checksum. On Windows Setup also verifies the installed files before updating them; on macOS and Linux Maxwell saves the checked package for you to install.
+- **Locked-down app:** Maxwell refuses to start if its app files were changed, and ignores `NODE_OPTIONS` and `--inspect` (Electron fuses).
 
-Vendor CLIs (Codex, Claude Code, Antigravity, Grok Build) and hosted providers have their own security and data policies; Maxwell does not change their settings outside a single run.
+Vendor CLIs (Codex, Claude Code, Antigravity, Grok Build, OpenCode and ACP agents you add) and hosted providers have their own security and data policies; Maxwell does not change their settings outside a single run.
 
 ## Code signing
 
-Releases are currently unsigned, so Windows SmartScreen may warn when you run Setup. Check each download against the `.sha256` file published with it. See the [code signing policy](README.md#code-signing-policy).
+Releases are currently unsigned, so Windows SmartScreen may warn when you run Setup and macOS asks once before the first start. Check each download against the `.sha256` file published with it. See [Code signing](README.md#code-signing).

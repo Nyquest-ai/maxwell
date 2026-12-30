@@ -9,9 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Nyquest-ai/maxwell/releases/latest"><b>Download for Windows</b></a> ·
-  <a href="LINUX.md"><b>Linux</b></a> ·
-  <a href="MAC.md"><b>macOS</b></a> ·
+  <a href="https://github.com/Nyquest-ai/maxwell/releases/latest"><b>Download</b></a> for
+  <a href="#windows">Windows</a>, <a href="#macos">macOS</a> and <a href="#linux">Linux</a> ·
   <a href="docs/GUIDE.md">User guide</a> ·
   <a href="docs/CHANGELOG.md">What's new</a> ·
   <a href="SECURITY.md">Security</a>
@@ -19,9 +18,11 @@
 
 ![Maxwell: the home screen, with conversations on the left and assistants on the right](docs/screenshots/home.png)
 
-Maxwell 0.99.0 is a local Windows x64 app, with [Linux x64](LINUX.md) and [macOS](MAC.md) (Apple silicon and Intel) versions on the way, free and open source under the Apache License 2.0. It uses the assistants you already have: the coding CLIs installed on your PC, API keys you add, and the websites you sign in to. Your chats stay on your PC in a profile encrypted by Windows. Each release is built and published from this repository by GitHub Actions; releases are not code-signed yet (see the [code signing policy](#code-signing-policy)).
+Maxwell 1.0.0 is a desktop app for **Windows** (x64), **macOS** (Apple silicon and Intel) and **Linux** (x64), free and open source under the Apache License 2.0.
 
-> **Now simply Maxwell.** Gambit became Nyquest Maxwell in 0.48.0 and is Maxwell from 0.63.0. Same app: updating keeps your chats, settings, projects and shortcuts. See [Coming from Gambit or Nyquest Maxwell](#coming-from-gambit-or-nyquest-maxwell).
+- **It uses the assistants you already have:** the coding CLIs installed on your computer, API keys you add, and the websites you sign in to. Maxwell has no account or subscription of its own.
+- **Your chats stay on your computer,** in a profile encrypted by Windows, the macOS keychain or your Linux desktop keyring. Maxwell sends nothing to its authors.
+- **Each release is built, tested and published by GitHub Actions** from this repository, on Windows, macOS and Linux machines. Releases are not code-signed yet; see [Code signing](#code-signing).
 
 ## One conversation, any assistant
 
@@ -66,10 +67,10 @@ No project is needed, and Maxwell remembers your team. See [Projects and swarms]
 - **[Create](Google-Media.md)**: make images, video and music with Google's models from a chat.
 - **[Open files](FILES.md)** (**Ctrl + O**): read PDFs, Word files and audiobooks, read scanned pages and pictures with offline OCR, and attach the parts you need.
 - **Terminal**: the icon beside Send opens Codex, Claude Code, Antigravity, Grok Build or OpenCode in its own interactive terminal.
-- **PowerShell** (**Ctrl + `**): a console in the chat's project folder. Select output and add it to your message.
+- **Console** (**Ctrl + `**): a shell in the chat's project folder (PowerShell on Windows, your login shell on macOS and Linux). Select output and add it to your message.
 - **Web browser** (**Ctrl + K** → *Open web browser*): an address bar, back and forward, search and developer tools (**F12**), in a private session cleared when Maxwell closes.
 - **Preview**: open your local dev server from a reply, attach a screenshot of it, and add its console errors to your message.
-- **Voice input**: speak instead of typing, recognized on this PC by Windows or, for English, by the offline Moonshine model.
+- **Voice input**: speak instead of typing, recognized on your computer by Windows dictation or, for English, by the offline Moonshine model (the engine on macOS and Linux).
 - **Maths and diagrams**: formulas and Mermaid diagrams are drawn in replies.
 
 ## Make it yours
@@ -79,7 +80,7 @@ No project is needed, and Maxwell remembers your team. See [Projects and swarms]
   <img src="docs/screenshots/chat-light.png" alt="A conversation in the Ivory theme" width="49%">
 </p>
 
-Six themes, each with its own logo colour, which also shows on the window, the taskbar and the desktop shortcut. **Match Windows appearance** follows light and dark mode.
+Six themes, each with its own logo colour, which also shows on the window, the taskbar and the desktop shortcut. **Match Windows appearance** follows your system's light or dark mode.
 
 ## Also included
 
@@ -90,28 +91,52 @@ Six themes, each with its own logo colour, which also shows on the window, the t
 - **[API connections](docs/GUIDE.md#connect-the-services)** for OpenAI, Claude, Grok, Gemini, Nyquest and local models, with each provider's own [tools](API-TOOLS.md): web search, Google Search, X Search, web fetch, code execution and pictures.
 - **Every assistant's own features** inside Maxwell: plan mode, subagents, native review and forks, cloud tasks with their changes brought home, and pictures for all four coding assistants. See [platform parity](docs/PLATFORM-PARITY.md).
 - **Import** chats from ChatGPT, Claude and Grok exports, Gemini activity from Google Takeout, and Codex, Claude Code and Grok Build sessions.
-- **One-click updates**: choose **Update now**, and Maxwell installs the update and reopens where you left off.
+- **Updates within the hour**: an **Update** pill appears when a new release is out. On Windows one click installs it and reopens Maxwell where you left off; on macOS and Linux Maxwell downloads and checks the new package for you to install.
 
 ## Install
 
-1. Download `Maxwell-Setup-<version>-x64.exe` and its `.sha256` file from [the latest release](https://github.com/Nyquest-ai/maxwell/releases/latest).
-2. Check the download: `Get-FileHash .\Maxwell-Setup-<version>-x64.exe` should match the `.sha256` file.
-3. Run it. Windows SmartScreen may warn because releases are not signed yet. Choose **More info → Run anyway**.
-4. Open **Maxwell** from Start. Under **Connections**, sign in to the assistants you use.
+Download from [the latest release](https://github.com/Nyquest-ai/maxwell/releases/latest). Each file has a `.sha256` file beside it; check your download against it.
 
-Maxwell checks for updates when it starts. When one is ready, choose **Update now**. To build from source, see [Windows setup](SETUP.md).
+| System | Download | Needs |
+|---|---|---|
+| Windows x64 | `Maxwell-Setup-<version>-x64.exe` | |
+| macOS, Apple silicon (M1 and later) | `Maxwell-<version>-mac-arm64.dmg` | |
+| macOS, Intel | `Maxwell-<version>-mac-x64.dmg` | |
+| Linux x64: Ubuntu, Debian | `maxwell_<version>_amd64.deb` | a desktop keyring (GNOME Keyring or KWallet) |
+| Linux x64: other distributions | `Maxwell-<version>-linux-x64.tar.gz` | a desktop keyring |
 
-### Linux
+Then, under **Connections**, sign in to the assistants you use. Maxwell lists the coding CLIs it finds on your computer and helps you install the others.
 
-Download `maxwell_<version>_amd64.deb` (Ubuntu, Debian) or `Maxwell-<version>-linux-x64.tar.gz` and its `.sha256` file, then `sudo apt install ./maxwell_<version>_amd64.deb`. Maxwell on Linux needs a desktop keyring (GNOME Keyring or KWallet). See [Maxwell on Linux](LINUX.md) for install, sign-in, updates and what is Windows only.
+### Windows
+
+1. Check the download: `Get-FileHash .\Maxwell-Setup-<version>-x64.exe` should match the `.sha256` file.
+2. Run it. Windows SmartScreen may warn because releases are not signed yet. Choose **More info → Run anyway**.
+3. Open **Maxwell** from Start.
+
+To build from source, see [Windows setup](SETUP.md).
 
 ### macOS
 
-Download `Maxwell-<version>-mac-arm64.dmg` (Apple silicon) or `Maxwell-<version>-mac-x64.dmg` (Intel, and Apple silicon through Rosetta when a release has no arm64 image) and its `.sha256` file, open it and drag Maxwell to Applications. The Mac version is not yet signed with an Apple Developer ID, so the first time choose **Open Anyway** in **System Settings → Privacy & Security**. See [Maxwell on macOS](MAC.md).
+1. Check the download in Terminal: `shasum -a 256 -c Maxwell-<version>-mac-arm64.dmg.sha256` (or `-mac-x64`).
+2. Open the disk image and drag **Maxwell** to **Applications**.
+3. Open Maxwell. The first time, macOS says it can't check Maxwell for malicious software, because it isn't notarized by Apple yet. Choose **Done**, then **System Settings → Privacy & Security → Open Anyway**.
 
-### Coming from Gambit or Nyquest Maxwell
+Not sure which Mac you have? **Apple menu → About This Mac** shows **Chip: Apple M…** or **Processor: Intel**. If a release has no Apple silicon image, the Intel one runs there too, through Rosetta. See [Maxwell on macOS](MAC.md).
 
-Gambit 0.47.0 and earlier find this release under **Settings → Updates** as usual, because each release also includes a `Gambit-Setup-<version>-x64.exe` copy of the same installer. Nyquest Maxwell 0.48.0 to 0.62.0 find it the same way through a `Nyquest-Maxwell-Setup-<version>-x64.exe` copy. From 0.63.0 Maxwell is Maxwell all the way down. The first update moves the app from `%LOCALAPPDATA%\Programs\Gambit` (`Gambit.exe`) to `%LOCALAPPDATA%\Programs\Maxwell` (`Maxwell.exe`), keeps the previous app in `%LOCALAPPDATA%\Maxwell Backups`, replaces your Gambit or Nyquest Maxwell shortcuts with Maxwell ones and opens Maxwell again. On its first start Maxwell moves its profile from `%APPDATA%\RelayWorkspace` to `%APPDATA%\Maxwell` and leaves a link at the old path. Your chats, settings and keys come along. A taskbar pin of the old app stops working, so pin Maxwell again. Folders with your own files stay where they are: an existing `Documents\Gambit Projects` and `Downloads\Gambit` keep being used, and new installs get `Maxwell Projects` and `Downloads\Maxwell`.
+### Linux
+
+1. Check the download: `sha256sum -c maxwell_<version>_amd64.deb.sha256`.
+2. Install it: `sudo apt install ./maxwell_<version>_amd64.deb`, or unpack the `.tar.gz` anywhere and run `maxwell` from it.
+
+See [Maxwell on Linux](LINUX.md) for the keyring, sign-in and updates.
+
+### Uninstall
+
+- **Windows:** **Settings → Apps → Installed apps → Maxwell → Uninstall**.
+- **macOS:** drag Maxwell from Applications to the Trash.
+- **Linux:** `sudo apt remove maxwell`, or delete the unpacked folder.
+
+Your chats stay in your profile folder (see [Storage and privacy](#storage-and-privacy)) until you delete it.
 
 ## Documentation
 
@@ -119,9 +144,10 @@ Gambit 0.47.0 and earlier find this release under **Settings → Updates** as us
 |---|---|
 | [User guide](docs/GUIDE.md) | Every feature, step by step |
 | [What's new](docs/CHANGELOG.md) | Highlights of each release |
-| [Windows setup](SETUP.md) | Building from source, optional tools and tests |
+| [Windows setup](SETUP.md) | Building from source on Windows, optional tools and tests |
 | [Maxwell on macOS](MAC.md) | Install, first start, sign-in and updates on a Mac; building and testing there |
 | [Maxwell on Linux](LINUX.md) | Install, keyring, sign-in and updates on Linux; building and testing there |
+| [Security](SECURITY.md) | How Maxwell protects your keys, files and chats, and how to report a problem |
 | [Projects and swarms](PROJECTS-AND-SWARMS.md) | Shared projects, swarm presets and branches |
 | [Plugins & MCP](EXTENSIONS.md) | MCP servers, tool sharing and review |
 | [Files](FILES.md) · [Web tools](WEB-TOOLS.md) · [API tools](API-TOOLS.md) · [CLI tools](CLI-TOOLS.md) · [Google media](Google-Media.md) | Reference for each area |
@@ -129,7 +155,15 @@ Gambit 0.47.0 and earlier find this release under **Settings → Updates** as us
 
 ## Storage and privacy
 
-Your chats, settings and keys are stored on this PC in `%APPDATA%\Maxwell\relay-v1.bin`, encrypted with your Windows account, with three backups beside it. On Linux they are in `~/.config/Maxwell`, encrypted with your desktop keyring; on a Mac in `~/Library/Application Support/Maxwell`, encrypted with a key in your login keychain. Hosted assistants process what you send them on their own servers. See the [user guide](docs/GUIDE.md#storage-and-privacy) for details.
+Your chats, settings and keys are stored on your computer in one encrypted profile file, `relay-v1.bin`, with three backups beside it:
+
+| System | Profile folder | Encrypted with |
+|---|---|---|
+| Windows | `%APPDATA%\Maxwell` | your Windows account |
+| macOS | `~/Library/Application Support/Maxwell` | a key in your login keychain |
+| Linux | `~/.config/Maxwell` | your desktop keyring |
+
+ Hosted assistants process what you send them on their own servers. See the [user guide](docs/GUIDE.md#storage-and-privacy) for details.
 
 ### Privacy statement
 
@@ -137,19 +171,19 @@ Maxwell sends no telemetry, analytics or crash reports to its authors. It transf
 
 - Messages, attached files and pictures go to the provider you choose for that chat: a coding CLI (Codex, Claude Code, Antigravity, Grok Build, OpenCode) or an API service you connected. OpenCode sends them on to the model providers you signed in to there. Their privacy policies apply to what they receive.
 - Services you set up yourself: usage and model lists from connected providers, Telegram approvals, Google Colab, scheduled tasks and websites you open in Maxwell.
-- Installs you start: WinGet packages and optional tools, and ACP agents from the ACP Registry (the list from `cdn.agentclientprotocol.com`; a download is checked against the registry's SHA-256).
+- Installs you start: WinGet packages on Windows and optional tools, and ACP agents from the ACP Registry (the list from `cdn.agentclientprotocol.com`; a download is checked against the registry's SHA-256).
 - Models you choose, each downloaded once and checked against a fixed SHA-256: the Moonshine voice model from Hugging Face, and a second OCR language from jsDelivr (`cdn.jsdelivr.net`).
 - **One exception:** by default Maxwell asks GitHub (`api.github.com`) once at startup whether a newer release exists. That request carries no chat content, keys or account data. Turn it off in **Settings → Updates**.
 
 ## Build and test
 
-Use [SETUP.md](SETUP.md) for a clean checkout. Then:
+Use [SETUP.md](SETUP.md) for a clean checkout on Windows, [MAC.md](MAC.md#build-from-source) on a Mac and [LINUX.md](LINUX.md) on Linux. Then:
 
 ```powershell
 npm ci
 npm run check        # static checks
 npm test             # unit tests
-npm run build        # dist\Maxwell\Maxwell.exe
+npm run build        # dist\Maxwell\Maxwell.exe (on macOS and Linux: node tools/build-mac.cjs or tools/build-linux.cjs)
 npm run smoke:all    # every packaged UI test; -- --filter swarm runs a subset
 npm run verify       # all of the above plus release-file and coverage checks; required before a release
 npm run screenshots  # regenerates the pictures in this README
@@ -157,25 +191,19 @@ npm run screenshots  # regenerates the pictures in this README
 
 The README pictures come from a demo profile, never from your own chats. When a change alters a screen shown here, run `npm run screenshots` and commit the new pictures with the change. Keep browser library licenses in `vendor`, the packaged runtime notices and the notices for any tools you install.
 
-## Code signing policy
+## Code signing
 
-Maxwell has applied to the SignPath Foundation's free code signing program for open-source projects (December 2026). Once approved, Windows releases will carry free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Until then releases are unsigned, so Windows SmartScreen may warn when you run Setup; check each download against the `.sha256` file published with it.
+Maxwell's releases are **not code-signed yet**. Windows SmartScreen may warn when you run Setup, and macOS asks once before the first start (**Open Anyway**). The Mac app carries an ad hoc signature, which Apple silicon needs to run it, but it is not signed with an Apple Developer ID or notarized. Signing is being set up; the release workflow already has the steps for it.
 
-**How releases are built and signed**
+Until then, this is how you can trust a download:
 
-- Every release is built from this repository's source by the [release workflow](.github/workflows/release.yml) on a GitHub-hosted Windows runner, from the tagged commit on `main`, after every check and UI test. The workflow, build scripts and installer script are part of the source and change only through reviewed commits.
-- Only Maxwell's own files are signed: `Maxwell.exe` and `Maxwell-Setup-<version>-x64.exe`, both with the product name **Maxwell** and the release version. Third-party open-source components shipped with Maxwell (listed in [NOTICE](NOTICE)) are included as their projects publish them and are not signed under this program.
-- Each release must be approved by an approver before it is signed. Nothing is signed by hand or from a build outside the workflow.
-- Maxwell contains no proprietary components: it is Apache-2.0, and every bundled component uses an OSI-approved license.
+- **Every release is built by the [release workflow](.github/workflows/release.yml)** on GitHub-hosted Windows, macOS and Linux runners, from the tagged commit on `main`, after the full check and every UI test pass on each system. Nothing is built or uploaded by hand. You can see each run under [Actions](https://github.com/Nyquest-ai/maxwell/actions/workflows/release.yml).
+- **Every file has a `.sha256` file** written by the same run. Check your download against it.
+- **Maxwell checks its own updates** against the release's `.sha256` before installing, and Windows Setup checks the app it installs.
+- **The app is locked down:** Maxwell refuses to start if its app files were changed, and ignores `NODE_OPTIONS` and `--inspect`.
+- **It's all open source** under Apache-2.0, including the workflow, build scripts and installer, and every bundled component has an OSI-approved license ([NOTICE](NOTICE)).
 
-**Team roles**
-
-- **Committers and reviewers** (change the source and review every change from anyone else, such as pull requests): [Michael Simpson (@256kMagic)](https://github.com/256kMagic)
-- **Approvers** (approve each release for signing): [Michael Simpson (@256kMagic)](https://github.com/256kMagic)
-
-Everyone on the team must use multi-factor authentication for GitHub and SignPath.
-
-**Privacy and uninstalling:** see the [privacy statement](#privacy-statement). Maxwell sends no telemetry; Setup shows the one automatic connection (the update check) before installing. Remove Maxwell from **Windows Settings → Apps → Installed apps**. Report security problems as described in [SECURITY.md](SECURITY.md).
+Maxwell sends no telemetry; see the [privacy statement](#privacy-statement). Report security problems as described in [SECURITY.md](SECURITY.md). Maintainer: [Michael Simpson (@256kMagic)](https://github.com/256kMagic).
 
 ## License
 

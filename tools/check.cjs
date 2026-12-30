@@ -159,8 +159,8 @@ if (fs.existsSync(path.join(root, 'NOTICE'))) {
     if (name.endsWith('.png') && !shown.includes('docs/screenshots/' + name)) errors.push('docs/screenshots/' + name + ' is not used in README.md.');
   }
 }
-if (!/^## Code signing policy$/m.test(readme) || !/^### Privacy statement$/m.test(readme)) {
-  errors.push('README.md needs the "Code signing policy" and "Privacy statement" sections.');
+if (!/^## Code signing$/m.test(readme) || !/^### Privacy statement$/m.test(readme)) {
+  errors.push('README.md needs the "Code signing" and "Privacy statement" sections.');
 }
 
 // Verify jsconfig.json & renderer.d.ts.
