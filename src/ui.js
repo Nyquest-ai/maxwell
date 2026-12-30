@@ -84,7 +84,7 @@ function modal(title,body,foot='',wide=false) {
 function closeDialog(revert=true) { dlg.close(); dlg.replaceChildren(); themeSample='';if(state&&revert)applyTheme(); }
 dlg.addEventListener('cancel',event=>{
   if(projectPending()){event.preventDefault();say('Save your changes with Save brief or click Close to discard them.');return;}
-  if(instructionsUI.blocks()){event.preventDefault();return;}
+  if(instructionsUI.blocks()||ownFilesUI.blocks()){event.preventDefault();return;}
   themeSample='';applyTheme();});
 function resize() {
   box.style.height='auto';
@@ -361,7 +361,8 @@ function inspector() {
     ${btn('attach','attach','Attach files <span class="count">'+c.files.length+'</span>')}
     ${c.formatProof&&c.turns.length===1&&c.id==='codex'&&!c.formatBuild?btn('readerBuild','edit','Build reader in a copy','outline'):''}
     ${btn('preview','hand','Preview handoff','outline')}
-    </section>`);
+    </section>
+    ${ownFilesUI.side()}`);
 }
 const accessLabel={read:'Read only',edit:'Project edits',full:'Full access'};
 // Assistant options (0.50): switches for each coding CLI's own features.
@@ -1448,7 +1449,7 @@ async function act(op,arg='') {
       $('.dlgfoot').append(discard);say('The brief has unsaved changes.');return;
     }
     if(projectPending()){say('Save the brief or discard edits.');return;}
-    if(instructionsUI.blocks())return;
+    if(instructionsUI.blocks()||ownFilesUI.blocks())return;
     return closeDialog();
   }
   if(op==='discardBrief')return closeDialog();
@@ -1489,7 +1490,7 @@ async function act(op,arg='') {
   const waits=['optionToggle','folder','setFolder','clearFolder','chatFolderAdd','chatFolderRemove','edits','saveAccess','saveAgentOptions','runCodexReview','sendClaudeCloud','choose','remove','delete','compactChat','compactClear',
     'diffRevert','diffCommit','manual','readerBuild','retryContext','chatOnly','checkFix','pickModel','pickEffort'];
   const appWide=['palette','paletteGo','prefs','savePrefs','themes','saveTheme','sampleTheme','updates','updateCheck','updateSave','updateDownload','updateFolder','updateInstall','updateNow','updatePill','whatsNew',
-    'dismissUpdated','telegram','telegramFind','telegramPick','telegramTest','telegramSave','inbox','inboxRead','board','boardOpen','boardAllow','boardDecline','boardStop','boardBranch','boardSteer','boardSteerSend','instructions','instructionTab','instructionCopy','instructionDraft','instructionSave','usage','spending','spendSave',
+    'dismissUpdated','telegram','telegramFind','telegramPick','telegramTest','telegramSave','inbox','inboxRead','board','boardOpen','boardAllow','boardDecline','boardStop','boardBranch','boardSteer','boardSteerSend','ownFiles','ownFileKind','ownFileOpen','ownFileAdd','ownFileCreate','ownFileSave','ownFileDelete','ownFileEditor','ownFileShow','ownFileFolder','instructions','instructionTab','instructionCopy','instructionDraft','instructionSave','usage','spending','spendSave',
     'diagnostics','copyDiagnostics','clearDiagnostics','oldProfileRemove','oldProfileRemoveNow','liveChecks','liveCheck','liveChecksCopy','liveCheckRun','liveChecksAll','gather','gatherScan','gatherGo','gatherImports','gatherShortcuts','gatherShortcutsNow','gatherRestore','gatherCleanAll','gatherCleanNone','gatherClean','gatherCleanBack','gatherCleanupNow','panelTab','panelSort','panelFold','panelPick','panelPickOne','panelPickGroup','panelPickAll','panelPickNone','panelDelete','panelDeleteNow','panelArchive','showChats','maxwellFolder','maxwellShared','sharedReview','sharedUse','sharedOff','guide','schedules','scheduleNew','scheduleEdit','scheduleSave','scheduleOpen','scheduleDelete',
     'scheduleDeleteConfirm','copyReply','search','match','chatList','menu','export','connect','previewOpen','previewReload','previewShot','voice','voiceModelRemove','ocrLanguagesRemove','memory','rememberReply','saveMemory','knowledge','prompts','promptNew','promptEdit','promptSave','promptDelete','promptFrom','promptUse','archiveChat','unarchiveChat','find','zoomIn','zoomOut','zoomReset','keepChat','shortcuts','abShow','abGo','abBack','abReload','abPause','abAllow','abClose','abTake','abComment','abCommentCancel','abCommentSend','bookmarkTurn','tags','tagAdd','tagsSave','exportHtml','exportPdf'];
   if(sending||preparing)throw Error('Wait a moment while the message is sent.');
@@ -1640,6 +1641,7 @@ async function act(op,arg='') {
     case 'inbox': return inboxUI.open();
     case 'board': return boardUI.open();
     case 'instructions':case 'instructionTab':case 'instructionCopy':case 'instructionDraft':case 'instructionSave': return instructionsUI.act(op,arg);
+    case 'ownFiles':case 'ownFileKind':case 'ownFileOpen':case 'ownFileAdd':case 'ownFileCreate':case 'ownFileSave':case 'ownFileDelete':case 'ownFileEditor':case 'ownFileShow':case 'ownFileFolder': return ownFilesUI.act(op,arg);
     case 'boardOpen':case 'boardAllow':case 'boardDecline':case 'boardStop':case 'boardBranch':case 'boardSteer':case 'boardSteerSend': return boardUI.act(op,arg);
     case 'palette': return paletteUI.open();
     case 'paletteGo': return paletteUI.go(arg);

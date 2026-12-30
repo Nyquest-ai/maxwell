@@ -124,6 +124,16 @@ async function createWindow(host, show = true, { hidden = false } = {}) {
           if(await require('electron').shell.openPath(dir))throw Error('Windows could not open this folder.');
           break;
         }
+        // An assistant's own file (1.1) in the system's editor, or its folder.
+        case 'assistantFileOpen': case 'assistantFileFolder': {
+          const chat=host.db.threads.find(t=>t.uuid===data?.uuid);
+          if(!chat)throw Error('Chat changed.');
+          const where=require('./assistant-files.cjs').target(host,chat,data);
+          if(op==='assistantFileOpen'){if(!where.exists)throw Error('Save it first.');if(await require('electron').shell.openPath(where.file))throw Error('No program opened this file. Use Show folder instead.');}
+          else if(where.exists)require('electron').shell.showItemInFolder(where.file);
+          else{const dir=where.dir||require('node:path').dirname(where.file);require('node:fs').mkdirSync(dir,{recursive:true});if(await require('electron').shell.openPath(dir))throw Error('Could not open this folder.');}
+          break;
+        }
         case 'mediaReveal': require('electron').shell.showItemInFolder(require('./studio.cjs').localAsset(host,data.index).file); break;
         case 'previewIcon': look.preview(data); break;
         case 'theme':

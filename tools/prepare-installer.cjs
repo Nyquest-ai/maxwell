@@ -84,6 +84,7 @@ const extra = {
   '0.98.0': 'Assistants can ask to read your other chats, the cost before you send, and a context meter for API chats. ',
   '0.99.0': 'Coding agents ask before they open files such as .env or keys. ',
   '1.0.0': 'Maxwell 1.0, now also on macOS and Linux. ',
+  '1.1.0': 'Each assistant\'s own memory, rules, subagents and settings, from the side panel. ',
   '0.79.0': 'The Maxwell folder, with shared context for every assistant. ',
   '0.78.0': 'Updates come from the current Maxwell repository. ',
   '0.77.0': 'Codex can edit projects again on Windows, and Easy Swarm checks itself. ',

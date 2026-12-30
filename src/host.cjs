@@ -434,7 +434,7 @@ class Host {
       ...(refreshable && {files:rawChat.files.map(({sourcePath,...f})=>({...f,refreshable:!!sourcePath}))})} : rawChat;
     // The Create downloads folder's name (0.74): Maxwell, or an existing Gambit folder kept from before.
     const mediaFolder = this.mediaDir ? path.basename(this.mediaDir) : 'Maxwell';
-    return { ...workspace.view(this),version,prefs, prompts:this.db.prompts||[], bookmarks:require('./marks.cjs').bookmarks(this.db.threads), configs, mediaFolder, maxwellRoot: workspace.root(this), shared: this.sharedView(), list, connections, chat, previews:this.previewList?.(rawChat.uuid)||[], memory:workspace.memory(this.db,rawChat).text.length, knowledge:!!require('./knowledge.cjs').folderFor(this.db,rawChat), ...access, edits: access.accessLevel!=='read',
+    return { ...workspace.view(this),version,prefs, prompts:this.db.prompts||[], bookmarks:require('./marks.cjs').bookmarks(this.db.threads), configs, mediaFolder, maxwellRoot: workspace.root(this), shared: this.sharedView(), list, connections, chat, previews:this.previewList?.(rawChat.uuid)||[], memory:workspace.memory(this.db,rawChat).text.length, knowledge:!!require('./knowledge.cjs').folderFor(this.db,rawChat), ownFiles:this.ownFilesView(rawChat), ...access, edits: access.accessLevel!=='read',
       stream:job?.stream||'',status:job?.status||'',steerable:this.steerable(active),review:this.extensions.reviewFor?.(active)||null,exclusive:!!this.exclusive,
       colab:colabUsage.status(this), update:this.update?.found?.newer?{version:this.update.found.version}:null, updateFailed:this.updateFailed||null,
       updated:this.updated?{...this.updated,items:whatsNew.version===this.updated.version?whatsNew.items:[]}:null,
@@ -556,6 +556,17 @@ class Host {
   }
   // Where an agent works for this chat: its own branch folder when it has one.
   workFolder(chat){return chat.folder&&chat.worktree?chat.worktree.folder:chat.folder||'';}
+  // The side panel's counts of the chat assistant's own files (1.1), read again after 5 seconds.
+  ownFilesView(chat){
+    const files=require('./assistant-files.cjs');
+    if(!files.ASSISTANTS.includes(chat.id))return null;
+    const key=chat.id+'|'+this.workFolder(chat);
+    if(this.ownFilesCache?.key===key&&Date.now()-this.ownFilesCache.at<5000)return this.ownFilesCache.value;
+    let value=null;
+    try{value=files.summary(this,chat,chat.id);}catch{/* Unreadable folders: no counts. */}
+    this.ownFilesCache={key,at:Date.now(),value};
+    return value;
+  }
   // Attached PDFs that go as documents (Settings, 0.55): up to 5 and 32 MB. OpenAI and Claude over
   // their APIs; since 0.90 Antigravity and OpenCode too, as ACP embedded resources (checked live).
   pdfDocuments(chat,tool='',contextOnly=false){
@@ -1229,7 +1240,7 @@ class Host {
     // keep working. Settings also work during a swarm, plan or media job.
     const waits=['switch','selection','delete','folder','attachChat','chatFolderAdd','chatFolderRemove','edits','agentOptions','compactChat','compactClear','checkpointRevert','checkpointCommit','readerSnapshot','checkChat',
       'projectUse','projectRoot','projectDetach','projectCreate','manual'];
-    const appWide=['prefs','theme','telegramSettings','spendSettings','scheduleSave','scheduleDelete','inbox','inboxRead','sharedApprove','linkTarget','draft','queue','queueClear','interrupt','steer','board','boardDecide','projectMemory','projectMemorySave','knowledge','instructionFiles','instructionSave','swarmPrefs','promptSave','promptDelete','archive','keepChat','bookmark','tags','tabs'];
+    const appWide=['prefs','theme','telegramSettings','spendSettings','scheduleSave','scheduleDelete','inbox','inboxRead','sharedApprove','linkTarget','draft','queue','queueClear','interrupt','steer','board','boardDecide','projectMemory','projectMemorySave','knowledge','instructionFiles','instructionSave','assistantFiles','assistantFileRead','assistantFileSave','assistantFileCreate','assistantFileDelete','swarmPrefs','promptSave','promptDelete','archive','keepChat','bookmark','tags','tabs'];
     check(!this.lock && (!this.exclusive||appWide.includes(op)), 'Finish or stop the current request first. Settings and themes still work.');
     check(!(waits.includes(op)&&this.jobs.has(chat.uuid)), 'Finish or stop this reply first. Everything else works while it runs.');
     check(!(waits.includes(op)&&this.swarming?.chat===chat.uuid), 'This chat is running a swarm. Open another chat to keep working, or stop the swarm.');
@@ -1245,6 +1256,16 @@ class Host {
     // Instruction files (0.95): AGENTS.md, CLAUDE.md and GEMINI.md in the work folder, and MAXWELL.md, side by side.
     if (op === 'instructionFiles') { check(data?.uuid === undefined || data.uuid === chat.uuid, 'Chat changed.'); return require('./instruction-files.cjs').list(this, chat); }
     if (op === 'instructionSave') { check(data?.uuid === chat.uuid, 'Chat changed.'); return require('./instruction-files.cjs').save(this, chat, data); }
+    // Each assistant's own files on this PC (1.1): instructions, memory, rules, subagents, commands and settings.
+    if (op.startsWith('assistantFile')) {
+      const files = require('./assistant-files.cjs');
+      check(data?.uuid === undefined || data.uuid === chat.uuid, 'Chat changed.');
+      const run = { assistantFiles: files.list, assistantFileRead: files.read, assistantFileSave: files.save, assistantFileCreate: files.create, assistantFileDelete: files.remove }[op];
+      check(run, 'Unknown request.');
+      const result = run(this, chat, data || {});
+      if (op !== 'assistantFileRead') this.ownFilesCache = null;
+      return result;
+    }
     if (op === 'swarmPrefs') { const saved = swarm.savePrefs(this, data); this.save(); return saved; }
     if (op === 'projectMemorySave') { check(data?.uuid === chat.uuid, 'Chat changed.'); workspace.saveMemory(this.db, chat, data.text); this.save(); return this.view(); }
     if(['config','login'].includes(op))check(![...this.jobs.values()].some(j=>j.id===id)&&!this.swarming?.ids.includes(id),

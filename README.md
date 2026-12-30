@@ -18,7 +18,7 @@
 
 ![Maxwell: the home screen, with conversations on the left and assistants on the right](docs/screenshots/home.png)
 
-Maxwell 1.0.0 is a desktop app for **Windows** (x64), **macOS** (Apple silicon and Intel) and **Linux** (x64), free and open source under the Apache License 2.0.
+Maxwell 1.1.0 is a desktop app for **Windows** (x64), **macOS** (Apple silicon and Intel) and **Linux** (x64), free and open source under the Apache License 2.0.
 
 - **It uses the assistants you already have:** the coding CLIs installed on your computer, API keys you add, and the websites you sign in to. Maxwell has no account or subscription of its own.
 - **Your chats stay on your computer,** in a profile encrypted by Windows, the macOS keychain or your Linux desktop keyring. Maxwell sends nothing to its authors.
@@ -85,6 +85,7 @@ Six themes, each with its own logo colour, which also shows on the window, the t
 ## Also included
 
 - **[Projects](PROJECTS-AND-SWARMS.md)** with a shared brief and project memory that every assistant reads.
+- **[Each assistant's own files](docs/GUIDE.md#the-maxwell-folder)**: Claude Code's memory, rules, subagents and commands, Codex's memories, rules and prompts, and the instructions and settings of Antigravity, OpenCode and Grok Build, viewed and edited from the side panel.
 - **[Usage and spending](docs/GUIDE.md#watching-usage)** meters for each assistant, with warnings before you run out.
 - **[Telegram](docs/GUIDE.md#approve-from-telegram)** approvals and tasks from your phone.
 - **[Scheduled tasks](docs/GUIDE.md#scheduled-tasks)** that run a prompt at set times.

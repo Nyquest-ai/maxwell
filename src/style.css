@@ -638,6 +638,24 @@ kbd{display:inline-block;padding:1px 6px;border:1px solid var(--edge);border-bot
 .instructionPanes.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .instructionPanes textarea{font-family:var(--mono,Consolas,monospace);font-size:13px;min-height:34vh;resize:vertical;max-height:60vh}
 .instructionBeside{display:flex;flex-direction:column;gap:4px;min-width:0}
+/* Each assistant's own files (1.1). */
+.ownFiles button.quiet{opacity:.72}
+.ownHead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:4px}
+.ownHead label.inline{display:flex;align-items:center;gap:8px;margin:0}
+.ownHead select{width:auto;min-width:150px}
+.ownFilesBody .fields{min-width:0}
+.ownFilesBody .fields small.ell{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ownHead .settingsPages{margin:0}
+.ownFilesBody{grid-template-columns:230px minmax(0,1fr)}
+.ownList{max-height:52vh;overflow:auto}
+.ownList button>span{display:flex;flex-direction:column;align-items:flex-start;flex:1;min-width:0}
+.ownList button>span>span{max-width:100%}
+.ownList small{color:var(--sub)}
+.ownList small.accent{color:var(--accent);display:inline}
+.ownNew{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.ownNew input,.ownNew select{width:100%}
+#ownFileText,.ownRead{font-family:var(--mono,Consolas,monospace);font-size:13px;min-height:24vh;max-height:52vh}
+#ownFileText{width:100%;resize:vertical}
 .instructionBeside .paper{flex:1;max-height:60vh;min-height:34vh;font-family:var(--mono,Consolas,monospace);font-size:13px}
 .abBar .abComment,.abBar .abTake{padding:5px 10px;font-size:12px}
 .abPick{display:block;max-width:100%;max-height:40vh;margin:0 auto 10px;border:1px solid var(--edge);border-radius:8px}
