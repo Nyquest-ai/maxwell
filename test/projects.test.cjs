@@ -396,3 +396,24 @@ test('project input limits count all selected snapshots and their combined chara
   fs.writeFileSync(paths[1], 'x');
   assert.throws(() => selectInputs(dir, source, paths.slice(0, 2)), /40,000/);
 });
+
+test('folder names follow each system: Windows rules on Windows and for new projects, macOS and Linux names elsewhere (1.1)', () => {
+  const { component, denied } = require('../src/projects.cjs');
+  for (const name of ['Clients | 2026', 'What?', 'Notes: draft', 'Ends with dot.', 'aux', 'a\\b', 'Trailing ']) {
+    assert.equal(component(name, { system: 'darwin' }), name, name);
+    assert.equal(component(name, { system: 'linux' }), name, name);
+    assert.throws(() => component(name, { system: 'win32' }), /valid Windows name/, name);
+    assert.throws(() => component(name, { system: 'darwin', created: true }), /also works on Windows/, name);
+  }
+  for (const system of ['darwin', 'linux', 'win32']) {
+    for (const name of ['', '.', '..', 'a/b', '\0', 'a\nb', '\u202eexe', '\ud800', 'a'.repeat(256), 12, null]) {
+      assert.throws(() => component(name, { system }), undefined, system + ' ' + String(name));
+    }
+    assert.equal(component('Product launch', { system, created: true }), 'Product launch');
+  }
+  const refused = Object.assign(Error('EPERM: operation not permitted'), { code: 'EPERM' });
+  assert.match(denied(refused, '/Users/me/Documents', 'darwin').message, /Privacy & Security → Files and Folders/);
+  assert.equal(denied(refused, 'C:\\x', 'win32'), refused);
+  const missing = Object.assign(Error('ENOENT'), { code: 'ENOENT' });
+  assert.equal(denied(missing, '/Users/me', 'darwin'), missing);
+});

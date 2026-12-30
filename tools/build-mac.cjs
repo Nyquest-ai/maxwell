@@ -84,6 +84,11 @@ async function build() {
     plist('CFBundleIconFile', 'string', 'maxwell.icns');
     plist('NSHumanReadableCopyright', 'string', 'Copyright 2026 Michael Simpson. Apache License 2.0.');
     plist('NSMicrophoneUsageDescription', 'string', 'Maxwell uses the microphone only while you dictate a message.');
+    // macOS asks before an app opens these places; it shows these reasons (1.1).
+    for (const [key, where] of [['NSDocumentsFolderUsageDescription', 'Documents'], ['NSDesktopFolderUsageDescription', 'Desktop'], ['NSDownloadsFolderUsageDescription', 'Downloads']])
+      plist(key, 'string', 'Maxwell keeps your projects and files where you choose, and opens the ' + where + ' folders you pick for a chat or project.');
+    plist('NSRemovableVolumesUsageDescription', 'string', 'Maxwell opens project folders you pick on this drive.');
+    plist('NSNetworkVolumesUsageDescription', 'string', 'Maxwell opens project folders you pick on this network drive.');
     plist('ElectronAsarIntegrity', 'json', JSON.stringify({ 'Resources/app.asar': { algorithm: 'SHA256', hash: integrity } }));
     // The terminal runtime, compiled for this Mac.
     const pty = require('./build-linux.cjs').terminal(resources);

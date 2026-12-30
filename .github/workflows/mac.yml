@@ -89,11 +89,9 @@ jobs:
             echo "RELAY_${key}_PATH=$dir/$name" >> "$GITHUB_ENV"
           done
       - name: Verify on macOS (check, tests, build, fuses, packaged UI tests)
-        # The default temporary folder is behind the /var link; Maxwell treats a link as a link.
         # A step that runs out of time fails the job (a job that runs out is only cancelled).
         timeout-minutes: 90
-        env:
-          TMPDIR: ${{ runner.temp }}/
+        # Real macOS conditions: the default temporary folder, behind the /var link (1.1).
         run: npm run verify
       - name: Keep the macOS verify logs
         if: always()

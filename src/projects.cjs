@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { providers } = require('./core.cjs');
+const platform = require('./platform.cjs');
 
 const areas = ['Source', 'Docs', 'References', 'Assets', 'Deliverables', 'Swarm'];
 const marker = '.gambit-project.json';
@@ -24,12 +25,22 @@ function check(ok, message) {
 
 // Check the original components before normalization can discard "..". Device
 // aliases also apply before extensions, including COM¹ and the console devices.
-function component(value) {
-  check(typeof value === 'string' && value.length > 0 && value.length <= 255 &&
-    value.isWellFormed() && !/[<>:"/\\|?*\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(value) &&
-    !/[. ]$/.test(value) &&
-    !/^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9¹²³])$/i.test(value.split('.')[0].trimEnd()),
-  'Choose a valid Windows name without paths, reserved names or trailing spaces.');
+// Every system: no separators, control or direction characters, "." or "..".
+// Windows' own rules (no < > : " \ | ? *, reserved names, a dot or space at the end)
+// apply to every name on Windows and, so projects can move between computers, to a
+// new project's name everywhere; an existing macOS or Linux folder may use them (1.1).
+function portableName(value) {
+  return !/[<>:"\\|?*]/.test(value) && !/[. ]$/.test(value) &&
+    !/^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9¹²³])$/i.test(value.split('.')[0].trimEnd());
+}
+function component(value, { created = false, system = process.platform } = {}) {
+  const plain = typeof value === 'string' && value.length > 0 && value.length <= 255 && value.isWellFormed() &&
+    !/[/\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(value) && value !== '.' && value !== '..';
+  const strict = system === 'win32' || created;
+  check(plain && (!strict || portableName(value)), system === 'win32'
+    ? 'Choose a valid Windows name without paths, reserved names or trailing spaces.'
+    : created ? 'Choose a project name without \\ / : * ? " < > |, names such as CON, or a dot or space at the end, so it also works on Windows.'
+      : 'This folder name has characters Maxwell cannot use.');
   return value;
 }
 
@@ -54,7 +65,8 @@ function checked(name, directory) {
   const info = stat(name);
   check(info && !info.isSymbolicLink() && (directory ? info.isDirectory() : info.isFile() && info.nlink === 1n),
     'Choose a regular local ' + (directory ? 'folder' : 'file') + ' without links or junctions.');
-  check(path.relative(name, fs.realpathSync.native(name)) === '', 'A project path redirects to another location.');
+  // The same folder, compared as the system does: macOS, like Windows, ignores case (1.1).
+  check(platform.folderKey(fs.realpathSync.native(name)) === platform.folderKey(name), 'A project path redirects to another location.');
   return info;
 }
 function folder(name, create = false) {
@@ -62,13 +74,21 @@ function folder(name, create = false) {
   checked(name, true);
   return name;
 }
+// macOS asks before an app opens Documents, Desktop, Downloads, iCloud Drive or another
+// drive; when access was refused, say where to allow it (1.1).
+function denied(error, dir, system = process.platform) {
+  if (system !== 'darwin' || !['EPERM', 'EACCES'].includes(error?.code)) return error;
+  return Error('macOS has not allowed Maxwell to open ' + dir + '. In System Settings → Privacy & Security → Files and Folders, turn on access for Maxwell, then try again.');
+}
 function localFolder(value, create) {
   const name = localPath(value);
   let cursor = path.parse(name).root;
-  if (cursor === name) return folder(name);
-  for (const part of name.slice(cursor.length).split(path.sep)) {
-    if (part) cursor = folder(path.join(cursor, part), create);
-  }
+  try {
+    if (cursor === name) return folder(name);
+    for (const part of name.slice(cursor.length).split(path.sep)) {
+      if (part) cursor = folder(path.join(cursor, part), create);
+    }
+  } catch (error) { throw denied(error, cursor); }
   return cursor;
 }
 function ensureRoot(root) { return localFolder(root, true); }
@@ -99,7 +119,7 @@ function textFile(name, limit) {
 }
 
 function createProject(root, name) {
-  component(name);
+  component(name, { created: true });
   check(name === name.trim(), 'Remove spaces around the project name.');
   const dir = path.join(ensureRoot(root), name);
   check(!stat(dir), 'A project or folder with this name already exists.');
@@ -122,7 +142,9 @@ function verifyProject(dir) {
 function listProjects(root) {
   const base = verifySource(root);
   const result = [];
-  for (const entry of fs.readdirSync(base, { withFileTypes: true })) {
+  let entries;
+  try { entries = fs.readdirSync(base, { withFileTypes: true }); } catch (error) { throw denied(error, base); }
+  for (const entry of entries) {
     if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
     try {
       const dir = path.join(base, component(entry.name));
@@ -376,6 +398,7 @@ function publish(dir, runId, id, expectedHash) {
 }
 
 module.exports = {
+  component, denied,
   ensureRoot, createProject, listProjects, verifyProject, verifySource, selectInputs, readBrief, saveBrief,
   createRun, writeReport, publish, location
 };
