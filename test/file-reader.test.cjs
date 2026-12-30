@@ -53,11 +53,14 @@ test('single byte ranges support suffixes, open ends and clamped boundaries', ()
   }
 });
 
+// Alternate streams (a colon) and device names such as NUL are Windows rules; on macOS
+// and Linux they are ordinary file names (1.1).
 test('nonlocal paths, alternate streams and device names are refused before filesystem reads', async t => {
   const stat = t.mock.method(fs, 'lstat', assert.fail);
+  const windowsOnly = process.platform === 'win32'
+    ? [path.join(__dirname, 'note.txt:stream'), path.join(__dirname, 'NUL.txt'), path.join(__dirname, 'COM1')] : [];
   for (const file of ['relative.txt', '//invalid.example/share/note', '\\\\invalid.example\\share\\note',
-    path.join(__dirname, 'note.txt:stream'), path.join(__dirname, 'NUL.txt'),
-    path.join(__dirname, 'COM1'), path.join(__dirname, 'bad\0name')]) {
+    ...windowsOnly, path.join(__dirname, 'bad\0name')]) {
     await assert.rejects(local(file));
   }
   assert.equal(stat.mock.callCount(), 0);
