@@ -86,6 +86,7 @@ const extra = {
   '1.0.0': 'Maxwell 1.0, now also on macOS and Linux. ',
   '1.1.0': 'Each assistant\'s own memory, rules, subagents and settings, from the side panel. ',
   '1.2.0': 'Live check: the first real update from 0.47.0 to the next release and more. ',
+  '1.2.1': 'Raise test coverage of src/gemini-page.cjs (38.3% of 665 lines) and more. ',
   '0.79.0': 'The Maxwell folder, with shared context for every assistant. ',
   '0.78.0': 'Updates come from the current Maxwell repository. ',
   '0.77.0': 'Codex can edit projects again on Windows, and Easy Swarm checks itself. ',

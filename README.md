@@ -18,7 +18,7 @@
 
 ![Maxwell: the home screen, with conversations on the left and assistants on the right](docs/screenshots/home.png)
 
-Maxwell 1.2.0 is a desktop app for **Windows** (x64), **macOS** (Apple silicon and Intel) and **Linux** (x64), free and open source under the Apache License 2.0.
+Maxwell 1.2.1 is a desktop app for **Windows** (x64), **macOS** (Apple silicon and Intel) and **Linux** (x64), free and open source under the Apache License 2.0.
 
 - **It uses the assistants you already have:** the coding CLIs installed on your computer, API keys you add, and the websites you sign in to. Maxwell has no account or subscription of its own.
 - **Your chats stay on your computer,** in a profile encrypted by Windows, the macOS keychain or your Linux desktop keyring. Maxwell sends nothing to its authors.
