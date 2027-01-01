@@ -8,7 +8,7 @@
 //   startWithWindows  Maxwell starts, hidden in the notification area, when you sign in
 //   quickKey          Ctrl + Alt + M opens Maxwell on a new chat (on unless turned off)
 //   zoom              50% to 200%, with Ctrl + plus, Ctrl + minus, Ctrl + 0 and Ctrl + wheel
-// Like those apps, the tray icon is a small native .ico in Maxwell's colours; a click
+// Like those apps, the tray icon is in Maxwell's colours; a click
 // opens the window, a right-click lists chats that are working, need you or are recent,
 // then New chat, settings and Quit. The first close says where Maxwell went, once.
 const path = require('node:path');
@@ -86,11 +86,12 @@ function trayMenu(chats, { quickKey = true, quickEntry = true, startWithWindows 
     { label: 'Quit Maxwell', action: 'quit' });
   return items;
 }
-// Maxwell's mark as a multi-size .ico: next to Maxwell.exe when installed, in
-// branding/ when run from source; the window's PNG otherwise.
-function trayIconPath(mode, { packaged, exe, src = __dirname } = {}) {
-  const candidates = [packaged && path.join(path.dirname(exe), 'marks', mode + '.ico'), path.join(src, '..', 'branding', 'maxwell', mode + '.ico'), path.join(src, 'marks', mode + '.png')].filter(Boolean);
-  return candidates.find(file => fs.existsSync(file)) || candidates.at(-1);
+// Electron can return an empty image for an .ico outside Windows, even from source (1.2).
+function trayIconPath(mode, { packaged, exe, src = __dirname, platform = process.platform } = {}) {
+  const png = path.join(src, 'marks', mode + '.png');
+  if (platform !== 'win32') return png;
+  const candidates = [packaged && path.join(path.dirname(exe), 'marks', mode + '.ico'), path.join(src, '..', 'branding', 'maxwell', mode + '.ico')];
+  return candidates.find(file => file && fs.existsSync(file)) || png;
 }
 
 function createShell({ electron, win, host, icon, send, quickInfo, loginItem = LOGIN_ITEM }) {
@@ -117,7 +118,11 @@ function createShell({ electron, win, host, icon, send, quickInfo, loginItem = L
   app.on?.('before-quit', markQuitting);
   win.on('session-end', () => { quitting = true; });
   // The macOS menu bar shows an image at its own size, so Maxwell's 512-pixel mark is scaled to 18 points (1.0).
-  const image = file => { const img = nativeImage?.createFromPath?.(file); if (!img || img.isEmpty()) return file; return process.platform === 'darwin' && img.resize ? img.resize({ width: 18, height: 18, quality: 'best' }) : img; };
+  const image = (file, fallback = file) => {
+    const img = nativeImage?.createFromPath?.(file);
+    if (!img || img.isEmpty()) return fallback;
+    return process.platform === 'darwin' && img.resize ? img.resize({ width: 18, height: 18, quality: 'best' }) : img;
+  };
   function setPref(key, value) { if (!host.db) return; host.db.prefs[key] = value; host.save?.(); apply(); send('prefsChanged', { [key]: value }); }
   function run(item) {
     if (item.chat) { show(); send('openChat', { uuid: item.chat }); return; }
@@ -141,7 +146,15 @@ function createShell({ electron, win, host, icon, send, quickInfo, loginItem = L
   }
   function showIcon() {
     const file = badges(baseIcon, status);
-    if (tray && file !== iconFile) { tray.setImage(image(file)); iconFile = file; }
+    if (!tray || file === iconFile) return;
+    // Never pass a failed badge path to setImage: it can throw during the tray poll (1.2).
+    if (file !== baseIcon) {
+      try {
+        const badge = image(file, null);
+        if (badge) { tray.setImage(badge); iconFile = file; return; }
+      } catch { /* Restore the plain icon below. */ }
+    }
+    if (iconFile !== baseIcon) { tray.setImage(image(baseIcon)); iconFile = baseIcon; }
   }
   function setTray(on, file) {
     if (on && !tray) {

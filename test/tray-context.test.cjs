@@ -39,16 +39,50 @@ test('tray: the tooltip counts work, and the menu lists chats that need you, wor
   assert.ok(!shell.trayMenu([], { loginItem: false }).some(i => i.action === 'startWithWindows'));
 });
 
-test('tray: archived and temporary chats stay out, and the icon is the theme\'s .ico', t => {
+test('tray: archived and temporary chats stay out, and the icon follows the theme and platform', t => {
   const host = { db: { active: 'a', threads: [{ uuid: 'a', title: 'A', unread: true }, { uuid: 'b', title: 'B', archived: true }, { uuid: 'c', title: 'C', temporary: true }, { uuid: 'd', title: 'D', unread: true }] },
     busy: () => false };
   assert.deepEqual(shell.trayChats(host).map(c => [c.uuid, c.unread]), [['a', false], ['d', true]]);
   const dir = tmpDir(t), exe = path.join(dir, 'Maxwell.exe');
   fs.mkdirSync(path.join(dir, 'marks'));
   fs.writeFileSync(path.join(dir, 'marks', 'ink.ico'), 'ico');
-  assert.equal(shell.trayIconPath('ink', { packaged: true, exe }), path.join(dir, 'marks', 'ink.ico'));
-  assert.match(shell.trayIconPath('plum', { packaged: false, exe }), /branding[\\/]maxwell[\\/]plum\.ico$/);
-  assert.match(shell.trayIconPath('ink', { packaged: false, exe, src: dir }), /marks[\\/]ink\.png$/);
+  assert.equal(shell.trayIconPath('ink', { packaged: true, exe, platform: 'win32' }), path.join(dir, 'marks', 'ink.ico'));
+  assert.match(shell.trayIconPath('plum', { packaged: false, exe, platform: 'win32' }), /branding[\\/]maxwell[\\/]plum\.ico$/);
+  assert.match(shell.trayIconPath('ink', { packaged: false, exe, src: dir, platform: 'win32' }), /marks[\\/]ink\.png$/);
+  for (const platform of ['linux', 'darwin']) {
+    assert.equal(shell.trayIconPath('ink', { packaged: true, exe, platform }), path.resolve(__dirname, '../src/marks/ink.png'));
+    assert.equal(shell.trayIconPath('plum', { packaged: false, exe, platform }), path.resolve(__dirname, '../src/marks/plum.png'));
+  }
+});
+
+test('tray: an unreadable approval badge clears the working dot and polling continues', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let review = false;
+  const shown = [];
+  class Tray {
+    constructor(img) { this.setImage(img); }
+    setImage(img) { shown.push(img.file); }
+    setToolTip() {}
+    on() {}
+    destroy() {}
+  }
+  const nativeImage = {
+    createFromPath: file => ({ file, isEmpty: () => file.includes('-review.'),
+      resize: ({ width }) => ({ file, toBitmap: () => Buffer.alloc(width * width * 4) }) }),
+    createFromBitmap: () => ({ toPNG: () => Buffer.from('png') })
+  };
+  const host = { dir: tmpDir(t), db: { prefs: { quickKey: false }, threads: [{ uuid: 'a' }] },
+    busy: () => true, extensions: { reviewFor: () => review } };
+  const win = { on() {}, webContents: { on() {}, setZoomFactor() {} } };
+  const desktop = shell.createShell({ electron: { app: {}, Tray, nativeImage }, win, host, icon: 'ink.png' });
+  assert.match(shown[1], /ink-working\./);
+  review = true;
+  t.mock.timers.tick(2000);
+  assert.equal(shown[2], 'ink.png');
+  review = false;
+  t.mock.timers.tick(2000);
+  assert.equal(shown[3], shown[1]);
+  desktop.apply({ closeToTray: false, quickKey: false });
 });
 
 test('context meter: Codex\'s session file, Claude\'s per-message usage, and only sane numbers', t => {
