@@ -55,6 +55,44 @@ test('tray: archived and temporary chats stay out, and the icon follows the them
   }
 });
 
+test('tray: Linux gets a live menu and can quit without a right-click event (1.2)', t => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  const menus = [], sent = [];
+  class Tray {
+    setContextMenu(menu) { menus.push(menu); }
+    setToolTip() {}
+    on() {}
+    destroy() {}
+  }
+  const electron = { app: {}, Tray, Menu: { buildFromTemplate: items => items } };
+  let closed = false;
+  const win = { on() {}, webContents: { on() {}, setZoomFactor() {} }, isDestroyed: () => false,
+    isMinimized: () => false, show() {}, focus() {}, close() { closed = true; } };
+  const host = { db: { prefs: { quickKey: false }, threads: [{ uuid: 'a', title: 'First' }] } };
+  const desktop = shell.createShell({ electron, win, host, platform: 'linux', icon: 'ink.png', send: (...args) => sent.push(args) });
+  assert.equal(menus.length, 1);
+  const item = label => menus.at(-1).find(i => i.label === label);
+  assert.ok(item('First'));
+  assert.equal(item('Start with Windows'), undefined);
+  t.mock.timers.tick(2000);
+  assert.equal(menus.length, 1, 'leave an unchanged menu open');
+  host.db.threads = [{ uuid: 'b', title: 'Second', unread: true }];
+  t.mock.timers.tick(2000);
+  assert.equal(item('First'), undefined);
+  assert.ok(item('Unread'));
+  item('Second').click();
+  assert.deepEqual(sent.at(-1), ['openChat', { uuid: 'b' }]);
+  item('Keep running when the window is closed').click();
+  assert.equal(host.db.prefs.closeToTray, false);
+  host.db.prefs.closeToTray = true;
+  desktop.apply();
+  assert.equal(menus.length, 3, 'a recreated icon gets its own menu');
+  assert.equal(desktop.keepOpen(), true);
+  item('Quit Maxwell').click();
+  assert.equal(closed, true);
+  assert.equal(desktop.keepOpen(), false);
+});
+
 test('tray: an unreadable approval badge clears the working dot and polling continues', t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   let review = false;
@@ -62,6 +100,7 @@ test('tray: an unreadable approval badge clears the working dot and polling cont
   class Tray {
     constructor(img) { this.setImage(img); }
     setImage(img) { shown.push(img.file); }
+    setContextMenu() {}
     setToolTip() {}
     on() {}
     destroy() {}
@@ -74,7 +113,7 @@ test('tray: an unreadable approval badge clears the working dot and polling cont
   const host = { dir: tmpDir(t), db: { prefs: { quickKey: false }, threads: [{ uuid: 'a' }] },
     busy: () => true, extensions: { reviewFor: () => review } };
   const win = { on() {}, webContents: { on() {}, setZoomFactor() {} } };
-  const desktop = shell.createShell({ electron: { app: {}, Tray, nativeImage }, win, host, icon: 'ink.png' });
+  const desktop = shell.createShell({ electron: { app: {}, Tray, nativeImage, Menu: { buildFromTemplate: items => items } }, win, host, icon: 'ink.png' });
   assert.match(shown[1], /ink-working\./);
   review = true;
   t.mock.timers.tick(2000);
