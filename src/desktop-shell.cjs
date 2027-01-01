@@ -57,7 +57,6 @@ function trayTooltip(chats) {
 // The right-click menu as plain data: { label, chat | action, … }. Menu labels treat
 // & as a mnemonic, so it is doubled in chat titles.
 // loginItem (1.0): Electron starts apps at sign-in on Windows only here; Linux has no such setting.
-const LOGIN_ITEM = process.platform === 'win32';
 function trayMenu(chats, { quickKey = true, quickEntry = true, startWithWindows = false, closeToTray = true, packaged = false, loginItem = true } = {}) {
   const label = t => t.title.replace(/&/g, '&&');
   const recent = chats.slice().sort((a, b) => b.updated - a.updated);
@@ -94,8 +93,9 @@ function trayIconPath(mode, { packaged, exe, src = __dirname, platform = process
   return candidates.find(file => file && fs.existsSync(file)) || png;
 }
 
-function createShell({ electron, win, host, icon, send, quickInfo, loginItem = LOGIN_ITEM }) {
+function createShell({ electron, win, host, icon, send, quickInfo, platform = process.platform, loginItem = platform === 'win32' }) {
   const { app, Tray, Menu, globalShortcut, nativeImage } = electron;
+  let menuKey = '';
   let tray = null, quitting = false, shortcut = '', iconFile = '', tip = '', poll = null, baseIcon = '', status = '';
   // Status dots (0.91): amber when a chat needs you, green while replies run.
   const badges = require('./tray-badge.cjs').createBadges({ nativeImage, dir: path.join(host.dir || require('node:os').tmpdir(), 'tray') });
@@ -121,7 +121,7 @@ function createShell({ electron, win, host, icon, send, quickInfo, loginItem = L
   const image = (file, fallback = file) => {
     const img = nativeImage?.createFromPath?.(file);
     if (!img || img.isEmpty()) return fallback;
-    return process.platform === 'darwin' && img.resize ? img.resize({ width: 18, height: 18, quality: 'best' }) : img;
+    return platform === 'darwin' && img.resize ? img.resize({ width: 18, height: 18, quality: 'best' }) : img;
   };
   function setPref(key, value) { if (!host.db) return; host.db.prefs[key] = value; host.save?.(); apply(); send('prefsChanged', { [key]: value }); }
   function run(item) {
@@ -134,15 +134,23 @@ function createShell({ electron, win, host, icon, send, quickInfo, loginItem = L
     else if (item.action === 'closeToTray') setPref('closeToTray', !closesToTray(prefs()));
     else if (item.action === 'startWithWindows') setPref('startWithWindows', prefs().startWithWindows !== true);
   }
-  function menu() {
-    const items = trayMenu(trayChats(host), { quickKey: !!shortcut, quickEntry: prefs().quickEntry !== false && !!quickInfo, startWithWindows: prefs().startWithWindows === true, closeToTray: closesToTray(prefs()), packaged: !!app.isPackaged, loginItem });
+  function menuItems(chats) {
+    return trayMenu(chats, { quickKey: !!shortcut, quickEntry: prefs().quickEntry !== false && !!quickInfo, startWithWindows: prefs().startWithWindows === true, closeToTray: closesToTray(prefs()), packaged: !!app.isPackaged, loginItem });
+  }
+  function menu(items = menuItems(trayChats(host))) {
     return Menu.buildFromTemplate(items.map(({ chat, action, ...item }) => ({ ...item, ...((chat || action) && { click: () => run({ chat, action }) }), ...(item.accelerator && { registerAccelerator: false }) })));
   }
-  function refreshTip() {
+  function refreshTray() {
     if (!tray) return;
     const chats = trayChats(host), next = trayTooltip(chats), state = require('./tray-badge.cjs').trayState(chats);
     if (next !== tip) { tip = next; tray.setToolTip(next); }
     if (state !== status) { status = state; showIcon(); }
+    // Linux shows the attached menu without emitting right-click (1.2).
+    // Replacing it on every poll could interrupt someone choosing a chat.
+    if (platform === 'linux') {
+      const items = menuItems(chats), key = JSON.stringify(items);
+      if (key !== menuKey) { tray.setContextMenu(menu(items)); menuKey = key; }
+    }
   }
   function showIcon() {
     const file = badges(baseIcon, status);
@@ -163,12 +171,12 @@ function createShell({ electron, win, host, icon, send, quickInfo, loginItem = L
       try { tray = installed ? new Tray(image(file), TRAY_GUID) : new Tray(image(file)); }
       catch { tray = new Tray(image(file)); }
       iconFile = file; baseIcon = file; tip = ''; status = '';
-      refreshTip();
+      menuKey = '';
       tray.on('click', show);
       tray.on('double-click', show);
       // Built fresh on each right-click, so the chat lists are current.
-      tray.on('right-click', () => tray?.popUpContextMenu(menu()));
-      poll = setInterval(refreshTip, 2000);
+      if (platform !== 'linux') tray.on('right-click', () => tray?.popUpContextMenu(menu()));
+      poll = setInterval(refreshTray, 2000);
       poll.unref?.();
     } else if (on && tray && file !== baseIcon) { baseIcon = file; showIcon(); }
     else if (!on && tray) { clearInterval(poll); poll = null; tray.destroy(); tray = null; iconFile = ''; baseIcon = ''; }
@@ -181,6 +189,7 @@ function createShell({ electron, win, host, icon, send, quickInfo, loginItem = L
   function apply(p = prefs()) {
     setTray(needsTray(p), typeof icon === 'function' ? icon() : icon);
     setShortcut(p.quickKey !== false);
+    refreshTray();
     // Only the installed app registers itself; a development run would register electron.exe.
     if (app.isPackaged && loginItem) app.setLoginItemSettings({ openAtLogin: p.startWithWindows === true, args: [HIDDEN_ARG] });
     win.webContents.setZoomFactor(Number.isFinite(p.zoom) ? p.zoom : 1);
@@ -225,7 +234,7 @@ function createShell({ electron, win, host, icon, send, quickInfo, loginItem = L
     send('quickAsk', action);
     return true;
   }
-  if (app.isPackaged && process.platform === 'win32') { try { app.setUserTasks?.(jumpTasks(process.execPath)); } catch {} }
+  if (app.isPackaged && platform === 'win32') { try { app.setUserTasks?.(jumpTasks(process.execPath)); } catch {} }
   win.on('closed', () => { quick?.destroy(); quick = null; setTray(false); setShortcut(false); app.removeListener?.('before-quit', markQuitting); });
   apply();
   return { apply, show, hide, quit, zoom, keepOpen, menu, launch, quickEntry, get quitting() { return quitting; } };
