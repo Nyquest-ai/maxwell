@@ -42,7 +42,9 @@ function fakeElectron() {
   };
   e.dialog = { showMessageBox: async (win, options) => {
     e.asked.push({ win, options });
-    if (e.pendingAnswer) return e.pendingAnswer;
+    // A pending answer holds only the next question open, so a second question (a broken
+    // one-at-a-time guard) gets a normal answer and fails an assertion instead of hanging.
+    if (e.pendingAnswer) { const pending = e.pendingAnswer; e.pendingAnswer = null; return pending; }
     return { response: e.answers.length ? e.answers.shift() : 0 };
   } };
   e.shell = { openExternal: async url => { e.opened.push(url); } };
@@ -192,13 +194,19 @@ test('malformed tool calls are refused without asking, and long arguments are cu
 
 test('only one question at a time per window', async t => {
   const { send } = openApp(t);
+  electron.asked.length = 0;
+  electron.answers.length = 0;
   let answer;
   electron.pendingAnswer = new Promise(resolve => { answer = resolve; });
+  // Whatever fails below, release the held question so no later test waits on it.
+  t.after(() => { electron.pendingAnswer = null; answer({ response: 0 }); });
   const first = send('callTool', { name: 'refresh' });
   await new Promise(setImmediate);
-  assert.deepEqual(await send('openLink', { url: 'https://example.com/' }), { error: 'Answer the open question first.' });
-  answer({ response: 1 });
-  electron.pendingAnswer = null;
+  assert.equal(electron.asked.length, 1, 'the first question is open');
+  try {
+    assert.deepEqual(await send('openLink', { url: 'https://example.com/' }), { error: 'Answer the open question first.' });
+    assert.equal(electron.asked.length, 1, 'the second request is refused without asking');
+  } finally { answer({ response: 1 }); }
   assert.ok((await first).value, 'the first question still completes');
   electron.answers.push(1);
   assert.ok((await send('callTool', { name: 'refresh' })).value, 'a new question may be asked after the first is answered');
