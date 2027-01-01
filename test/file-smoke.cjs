@@ -6,6 +6,7 @@ const fs=require('node:fs');
 const os=require('node:os');
 const assert=require('node:assert/strict');
 const {setTimeout:wait}=require('node:timers/promises');
+const { saveScreenshot } = require('./screenshot.cjs');
 const root=resolve(__dirname,'..');
 const src=process.argv.includes('--archive')?join(root,'dist',process.argv.includes('--stage')?'Maxwell-next':'Maxwell','resources/app.asar/src'):join(root,'src');
 const {registerScheme}=require(join(src,'file-window.cjs'));
@@ -44,7 +45,7 @@ async function run(){
   const shot=async name=>{
     await wait(200);
     fs.mkdirSync(join(root,'dist','preview'),{recursive:true});
-    fs.writeFileSync(join(root,'dist','preview',name+'.png'),(await web.capturePage()).toPNG());
+    await saveScreenshot(web, join(root,'dist','preview',name+'.png'));
   };
   await until('document.querySelector("[data-do=files]")');
   await open('atlas.pdf');

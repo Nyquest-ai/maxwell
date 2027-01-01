@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const assert = require('node:assert/strict');
 const { setTimeout: wait } = require('node:timers/promises');
+const { saveScreenshot } = require('./screenshot.cjs');
 const root = path.resolve(__dirname,'..');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(),'relay-ui-'));
 app.setPath('userData',profile);
@@ -49,7 +50,7 @@ async function smoke() {
   assert.ok((await run('document.querySelector("#popup .maxwellHome b").textContent')).endsWith('Maxwell'));
   assert.equal(await run('!!document.querySelector(\'#popup [data-do=instructions][data-arg="MAXWELL.md"]\')&&!!document.querySelector("#popup [data-do=maxwellFolder]")'),true);
   await wait(200);
-  fs.writeFileSync(path.join(root,'dist','preview','settings-maxwell.png'),(await web.capturePage()).toPNG());
+  await saveScreenshot(web, path.join(root,'dist','preview','settings-maxwell.png'));
   console.log('PASS · Settings shows the Maxwell folder with Open folder and Edit MAXWELL.md');
 
   // 0.73: Settings lists the OCR languages and saves the choice.
@@ -79,7 +80,7 @@ async function smoke() {
   assert.equal(saved.version,version);
   fs.mkdirSync(path.join(root,'dist','preview'),{recursive:true});
   await wait(200);
-  fs.writeFileSync(path.join(root,'dist','preview','live-checks.png'),(await web.capturePage()).toPNG());
+  await saveScreenshot(web, path.join(root,'dist','preview','live-checks.png'));
   console.log('PASS · Pass with a note is recorded for this PC with the version, scrubbed');
 
   // 0.75: Run does the OCR check for real (offline) and records it as automatic.

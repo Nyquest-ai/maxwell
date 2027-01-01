@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const assert = require('node:assert/strict');
 const { setTimeout: wait } = require('node:timers/promises');
+const { saveScreenshot } = require('./screenshot.cjs');
 const root = path.resolve(__dirname, '..');
 const src = process.argv.includes('--archive')
   ? path.join(root,'dist',process.argv.includes('--stage') ? 'Maxwell-next' : 'Maxwell','resources/app.asar/src')
@@ -99,7 +100,7 @@ async function smoke() {
     if (!process.argv.includes('--shots')) return;
     const out=path.join(root,'dist','preview');
     fs.mkdirSync(out,{recursive:true});
-    fs.writeFileSync(path.join(out,'parallel-'+name+'-'+width+'.png'),(await web.capturePage()).toPNG());
+    await saveScreenshot(web, path.join(out,'parallel-'+name+'-'+width+'.png'));
   }
   async function overview(width) {
     phase='live overview at '+width;

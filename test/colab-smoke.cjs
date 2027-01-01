@@ -5,6 +5,7 @@ const {app,safeStorage,session}=require('electron');
 const assert=require('node:assert/strict');
 const path=require('node:path'),fs=require('node:fs'),os=require('node:os');
 const {setTimeout:wait}=require('node:timers/promises');
+const { saveScreenshot } = require('./screenshot.cjs');
 const root=path.resolve(__dirname,'..');
 const src=process.argv.includes('--archive')
   ? path.join(root,'dist',process.argv.includes('--stage')?'Maxwell-next':'Maxwell','resources/app.asar/src')
@@ -102,7 +103,7 @@ async function smoke(){
     web.invalidate();await wait(250);
     const out=path.join(root,'dist','preview');
     fs.mkdirSync(out,{recursive:true});
-    fs.writeFileSync(path.join(out,'colab-'+name+'.png'),(await web.capturePage()).toPNG());
+    await saveScreenshot(web, path.join(out,'colab-'+name+'.png'));
   }
   phase='open from the inspector without starting the server';
   const connect='#popup [data-do="ext:connect"]',open='#popup [data-do="ext:openColab"]';

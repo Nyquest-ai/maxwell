@@ -11,6 +11,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const assert = require('node:assert/strict');
 const { setTimeout: wait } = require('node:timers/promises');
+const { saveScreenshot } = require('./screenshot.cjs');
 const root = path.resolve(__dirname, '..');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-ui-'));
 app.setPath('userData', profile);
@@ -131,7 +132,7 @@ async function smoke() {
   await run('document.querySelector("#voiceEngine").scrollIntoView({block:"center"})');
   await wait(500);
   fs.mkdirSync(path.join(root, 'dist', 'preview'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'dist', 'preview', 'moonshine-settings.png'), (await web.capturePage()).toPNG());
+  await saveScreenshot(web, path.join(root, 'dist', 'preview', 'moonshine-settings.png'));
   if (process.platform === 'win32') {
     await run('document.querySelector("#voiceEngine").value="windows";invoke("savePrefs")');
     for (let i = 0; i < 60 && host.db.prefs.voiceEngine !== 'windows'; i++) await wait(50);

@@ -10,6 +10,7 @@ const os = require('node:os');
 const http = require('node:http');
 const assert = require('node:assert/strict');
 const { setTimeout: wait } = require('node:timers/promises');
+const { saveScreenshot } = require('./screenshot.cjs');
 const root = path.resolve(__dirname, '..');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-ui-'));
 app.setPath('userData', profile);
@@ -60,7 +61,7 @@ async function smoke() {
   assert.match(page, /untrusted data/);
   assert.deepEqual(asked, [], 'a local dev server opens without asking');
   await until('!document.querySelector("#abPanel").hidden&&document.querySelector("#layout.browsing")&&document.querySelector("#abAddress").value.includes("127.0.0.1")');
-  if (process.env.MAXWELL_SHOTS) { await wait(600); fs.writeFileSync(path.join(process.env.MAXWELL_SHOTS, 'agent-browser.png'), (await web.capturePage()).toPNG()); }
+  if (process.env.MAXWELL_SHOTS) { await wait(600); await saveScreenshot(web, path.join(process.env.MAXWELL_SHOTS, 'agent-browser.png')); }
   const agent = require('electron').session.fromPartition('maxwell-assistant-browser').getUserAgent();
   assert.match(agent, /Chrome\/\d/);
   assert.doesNotMatch(agent, /Electron|maxwell|gambit/i, 'sites see a plain Chromium browser');
@@ -130,7 +131,7 @@ async function smoke() {
   await heldPick;
   await until('document.querySelector("#abNote")&&document.querySelector("img.abPick")');
   assert.match(await run('document.querySelector("#popup .hint").textContent'), /<h1> Test shop/);
-  if (process.env.MAXWELL_SHOTS) { await wait(300); fs.writeFileSync(path.join(process.env.MAXWELL_SHOTS, 'agent-browser-comment.png'), (await web.capturePage()).toPNG()); }
+  if (process.env.MAXWELL_SHOTS) { await wait(300); await saveScreenshot(web, path.join(process.env.MAXWELL_SHOTS, 'agent-browser-comment.png')); }
   await run('document.querySelector("#abNote").value="Make the heading larger"');
   await run('agentBrowserUI.act("abCommentSend")');
   await until('box.value.includes("Make the heading larger")');

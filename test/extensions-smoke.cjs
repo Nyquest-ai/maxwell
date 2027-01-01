@@ -5,6 +5,7 @@ const {app,safeStorage}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http');
 const assert=require('node:assert/strict');
 const {setTimeout:wait}=require('node:timers/promises');
+const { saveScreenshot } = require('./screenshot.cjs');
 const root=path.resolve(__dirname,'..');
 const dir=fs.mkdtempSync(path.join(app.getPath('temp'),'gambit-extensions-'));
 app.setPath('userData',dir);
@@ -90,7 +91,7 @@ async function smoke(){
   const shot=async name=>{
     web.invalidate();await wait(325);
     const folder=path.join(root,'dist','preview');fs.mkdirSync(folder,{recursive:true});
-    fs.writeFileSync(path.join(folder,name+'.png'),(await web.capturePage()).toPNG());
+    await saveScreenshot(web, path.join(folder,name+'.png'));
   };
   await until(get('[data-do=extensions]'));
   await click('extensions');

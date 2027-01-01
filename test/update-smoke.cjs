@@ -10,6 +10,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const { setTimeout: wait } = require('node:timers/promises');
+const { saveScreenshot } = require('./screenshot.cjs');
 const root = path.resolve(__dirname,'..');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(),'relay-ui-'));
 const share = fs.mkdtempSync(path.join(os.tmpdir(),'gambit-share-'));
@@ -61,13 +62,13 @@ async function smoke() {
   assert.equal(host.db.prefs.update.source,'folder');
   fs.mkdirSync(path.join(root,'dist','preview'),{recursive:true});
   await wait(500);
-  fs.writeFileSync(path.join(root,'dist','preview','update-now.png'),(await web.capturePage()).toPNG());
+  await saveScreenshot(web, path.join(root,'dist','preview','update-now.png'));
   console.log('PASS · Settings → Updates checks a folder and offers one '+(linux?'Download update':'Update now')+' button');
   await run('document.querySelector("#popup").close()');
   await until('document.querySelector("#win .updatePill")');
   assert.equal(await run('document.querySelector("#win .updatePill").innerText.trim()'),'Update to 99.0.0');
   assert.ok(!(await run('document.querySelector("#notices").innerText')).includes('is available'),'the pill replaces the notice');
-  if(process.env.MAXWELL_SHOTS){win.showInactive();await wait(400);fs.writeFileSync(path.join(process.env.MAXWELL_SHOTS,'update-pill.png'),(await web.capturePage()).toPNG());}
+  if(process.env.MAXWELL_SHOTS){win.showInactive();await wait(400);await saveScreenshot(web, path.join(process.env.MAXWELL_SHOTS,'update-pill.png'));}
   await run('document.querySelector("#win .updatePill").click()');
   if(linux){
     // Linux: download, verify, then the package lands in Downloads and the file manager shows it.
@@ -86,7 +87,7 @@ async function smoke() {
   for(let i=0;i<200&&!launched.length;i++)await wait(50);
   assert.equal(launched.length,1,'Setup launched once');
   assert.match(await run('document.querySelector("#updating")?.innerText||""'),/Updating Maxwell to 99\.0\.0/,'Maxwell says it is updating before it closes (0.93)');
-  if(process.env.MAXWELL_SHOTS){await wait(300);fs.writeFileSync(path.join(process.env.MAXWELL_SHOTS,'updating.png'),(await web.capturePage()).toPNG());}
+  if(process.env.MAXWELL_SHOTS){await wait(300);await saveScreenshot(web, path.join(process.env.MAXWELL_SHOTS,'updating.png'));}
   const [file,pid,,exe,opts]=launched[0];
   assert.deepEqual(fs.readFileSync(file),bytes);
   assert.equal(file,host.update.ready.file);

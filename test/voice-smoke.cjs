@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const assert = require('node:assert/strict');
 const { setTimeout: wait } = require('node:timers/promises');
+const { saveScreenshot } = require('./screenshot.cjs');
 const root = path.resolve(__dirname,'..');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(),'relay-ui-'));
 app.setPath('userData',profile);
@@ -54,7 +55,7 @@ async function smoke() {
   await until('document.querySelector(".voiceChip").style.getPropertyValue("--level")==="40%"');
   await wait(400);
   fs.mkdirSync(path.join(root,'dist','preview'),{recursive:true});
-  fs.writeFileSync(path.join(root,'dist','preview','voice.png'),(await web.capturePage()).toPNG());
+  await saveScreenshot(web, path.join(root,'dist','preview','voice.png'));
   console.log('PASS · the voice button listens and the chip shows partial text and the sound level');
 
   // Text goes in at the cursor, with spacing and capitals that fit.
