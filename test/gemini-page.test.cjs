@@ -3,7 +3,7 @@
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
-const { runPage, recoverPage } = require('../src/gemini-page.cjs');
+const { runPage, recoverPage, probePage } = require('../src/gemini-page.cjs');
 const references = require('../src/gemini-reference.cjs');
 
 // Run the actual isolated script against a tiny, deterministic DOM. No window,
@@ -497,6 +497,122 @@ test('recovery stops automatic scanning after five minutes on the chat list', as
   assert.deepEqual(f.checks,[]);
   assert.deepEqual(f.scripts,[]);
   assert.match(f.status.at(-1),/Use Download/);
+});
+
+// (1.2) Diagnostics use probePage to check the sign-in gate. It must report
+// the page state without typing, choosing a tool or leaving job state behind.
+test('the read-only probe reports the page state and never types, clicks or keeps state', async () => {
+  const cases = [
+    ['blank', () => {}],
+    ['existing', f => { f.editor.innerText = 'My existing draft'; }],
+    ['existing', f => { f.add('user-query',f.main); }],
+    ['account', f => { f.account.isConnected = false; }],
+    ['attention', f => { f.add('div',f.main,['[role="dialog"]']); }],
+    ['waiting', f => { f.editor.readOnly = true; }],
+  ];
+  for (const [expected, setup] of cases) {
+    const f = fixture();
+    setup(f);
+    const draft = f.editor.innerText;
+    f.send.onClick = () => f.actions.push('submit');
+    f.page.document.execCommand = () => { f.actions.push('type'); return true; };
+    assert.equal(await probePage(f.web,'image'),expected);
+    assert.equal(f.scripts.length,1);
+    assert(f.scripts[0].world > 999 && f.scripts[0].gesture === false);
+    assert.deepEqual(f.actions,[]);
+    assert.equal(f.editor.innerText,draft);
+    assert.equal(f.page.__gambitMedia,undefined);
+    assert.equal(f.page.__gambitTools,undefined);
+  }
+  // A probe does not use up the tab: a real request can still start in it.
+  const f = fixture();
+  assert.equal(await probePage(f.web,'image'),'blank');
+  await f.run();
+  assert.deepEqual(f.actions,['ready','submit','download']);
+});
+
+test('the probe answers sign-in, foreign pages and unknown kinds without running a script', async () => {
+  for (const [kind, url, expected] of [
+    ['image','https://accounts.google.com/ServiceLogin?code=secret','signin'],
+    ['image','https://gemini.google.com.evil.example/images','wrong'],
+    ['image','http://gemini.google.com/images','wrong'],
+    ['image','https://gemini.google.com/app/old-chat','wrong'],
+    ['video','https://gemini.google.com/images','wrong'],
+    ['constructor','https://gemini.google.com/images','wrong'],
+    ['images','https://gemini.google.com/images','wrong'],
+  ]) {
+    const f = fixture();
+    f.location.href = url;
+    assert.equal(await probePage(f.web,kind),expected,kind + ' ' + url);
+    assert.equal(f.scripts.length,0);
+  }
+  // The general composer is probed, but only reports that no tool is active.
+  const f = fixture('video');
+  f.location.pathname = '/u/1/app';
+  f.add('button',f.root,[],{'aria-label':'Create video'}).onClick = () => f.actions.push('tool');
+  assert.equal(await probePage(f.web,'video'),'generic');
+  assert.deepEqual(f.actions,[]);
+});
+
+test('after choosing a tool, Maxwell waits for Gemini to confirm it before typing', async () => {
+  const f = fixture('video');
+  f.location.pathname = '/app';
+  const create = f.add('button',f.root,[],{'aria-label':'Create video'});
+  create.onClick = () => f.actions.push('choose video');
+  f.onStatus = message => {
+    if (message.startsWith('Checking that Gemini selected') && !f.chip) {
+      assert.equal(f.editor.innerText,'');
+      f.chip = f.add('button',f.root,[],{'aria-label':'Deselect Videos'});
+    }
+  };
+  await f.run();
+  assert(f.status.includes('Checking that Gemini selected the requested tool…'));
+  assert.deepEqual(f.actions,['choose video','ready','submit','download']);
+  assert.equal(f.query.innerText,'Draw a tree');
+});
+
+test('a tool Gemini never confirms is not clicked again and no prompt is typed', async t => {
+  const f = fixture('video');
+  f.location.pathname = '/app';
+  f.add('button',f.root,[],{'aria-label':'Create video'}).onClick = () => f.actions.push('choose video');
+  const now = Date.now;
+  let offset = 0;
+  t.mock.method(Date,'now',() => now() + offset);
+  // Each check of the still-unselected composer moves the clock on by 3 seconds.
+  f.onStep = state => { if (state === 'generic') offset += 3000; };
+  await assert.rejects(f.run(),error => safeError(error) && /complete the request manually/.test(error.message));
+  assert.deepEqual(f.actions,['choose video']);
+  assert.equal(f.editor.innerText,'');
+  assert.equal(f.page.__gambitMedia,undefined);
+  assert(f.status.includes('Checking that Gemini selected the requested tool…'));
+});
+
+test('a prompt box that stays unavailable for 30 seconds is left alone', async t => {
+  const f = fixture();
+  f.editor.readOnly = true;
+  const now = Date.now;
+  let offset = 0;
+  t.mock.method(Date,'now',() => now() + offset);
+  let waits = 0;
+  f.onStatus = message => { if (message === 'Waiting for a blank Gemini prompt…') waits++; };
+  // Each inspection of the still-locked box moves the clock on by 11 seconds.
+  f.onStep = state => { if (state === 'waiting') offset += 11000; };
+  await assert.rejects(f.run(),error => safeError(error) && /complete the request manually/.test(error.message));
+  assert.equal(waits,1); // the same status is not repeated on every poll
+  assert.deepEqual(f.actions,[]);
+  assert.equal(f.editor.innerText,'');
+  assert.equal(f.page.__gambitMedia,undefined);
+  assert(f.scripts.length >= 4 && f.scripts.length <= 5);
+});
+
+test('a prompt box that unlocks within 30 seconds is still used once', async () => {
+  const f = fixture();
+  f.editor.readOnly = true;
+  let polls = 0;
+  f.onStep = state => { if (state === 'waiting' && ++polls === 2) f.editor.readOnly = false; };
+  await f.run();
+  assert.equal(polls,2);
+  assert.deepEqual(f.actions,['ready','submit','download']);
 });
 
 function formats(f,trigger,names) {
