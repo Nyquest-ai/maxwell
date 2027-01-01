@@ -13,6 +13,8 @@ const setup = Buffer.from('MZ fake installer bytes');
 const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const sumFile = (bytes, name) => digest(bytes) + '  ' + name + '\r\n';
 const TOKEN = 'github_pat_' + 'A'.repeat(40);
+// Gambit 0.47.0 only recognised this name, even after the project moved (0.48).
+const GAMBIT_SETUP = /^Gambit-Setup-(\d+)\.(\d+)\.(\d+)-x64\.exe$/;
 // These tests are about Windows Setup; on Linux the default is the Linux package (see below).
 const check = options => updater.check({ pattern: updater.SETUP, ...options });
 
@@ -124,8 +126,7 @@ test('a release with both Setup names uses the Maxwell one; the Gambit copy is f
   const ready = await updater.download(found, { fetchImpl, tempDir: temp(t) });
   assert.equal(path.basename(ready.file), fresh);
   // What 0.47.0 sees: only the Gambit name matches its pattern, and the copy is the same file.
-  const OLD = /^Gambit-Setup-(\d+)\.(\d+)\.(\d+)-x64\.exe$/;
-  assert.deepEqual(assets.filter(a => OLD.test(a.name)).map(a => a.name), [old]);
+  assert.deepEqual(assets.filter(a => GAMBIT_SETUP.test(a.name)).map(a => a.name), [old]);
   assert.equal(updater.versionOf(old), '0.48.0');
   assert.equal(updater.versionOf('Nyquest-Maxwell-Setup-1.2.3-x64.exe'), '1.2.3');
   assert.equal(updater.versionOf('NyquestMaxwell-Setup-1.2.3-x64.exe'), '');
@@ -135,6 +136,37 @@ test('a release with both Setup names uses the Maxwell one; the Gambit copy is f
   const fake = (exe, args) => { calls.push(args); const c = new (require('node:events'))(); setImmediate(() => c.emit('exit', 0)); return c; };
   await updater.launchInstaller(path.join(os.tmpdir(), 'x', fresh), 1, fake, path.join(os.tmpdir(), 'Maxwell.exe'));
   assert.equal(calls.length, 1);
+});
+
+test('0.47.0 needs a checksum naming the Gambit copy of 0.48.0 (1.2)', async t => {
+  const { setupName, copies } = require('../tools/release-names.cjs');
+  const fresh = setupName('0.48.0'), old = 'Gambit-Setup-0.48.0-x64.exe';
+  const files = new Map();
+  for (const name of [fresh, ...copies('0.48.0')]) {
+    files.set(name, setup);
+    files.set(name + '.sha256', sumFile(setup, name));
+  }
+  const fetchImpl = async url => {
+    if (url.endsWith('/releases/latest')) {
+      const assets = Array.from(files, ([name, bytes]) => ({ name, size: bytes.length, url: 'https://api.github.com/assets/' + name }));
+      return Response.json({ tag_name: 'v0.48.0', assets });
+    }
+    return new Response(files.get(url.split('/').at(-1)));
+  };
+  const options = { prefs: {}, current: '0.47.0', pattern: GAMBIT_SETUP, fetchImpl };
+  const found = await check(options);
+  assert.deepEqual([found.newer, found.version, found.name], [true, '0.48.0', old]);
+  const ready = await updater.download(found, { fetchImpl, tempDir: temp(t) });
+  assert.equal(path.basename(ready.file), old);
+  assert.deepEqual(fs.readFileSync(ready.file), setup);
+
+  // The installers are identical, but copying the new name's checksum verbatim breaks the old updater.
+  const dir = temp(t);
+  files.set(old + '.sha256', files.get(fresh + '.sha256'));
+  await assert.rejects(updater.download(found, { fetchImpl, tempDir: dir }), /checksum file is invalid/);
+  assert.deepEqual(fs.readdirSync(dir), []);
+  files.delete(old + '.sha256');
+  await assert.rejects(check(options), /no checksum file for Gambit-Setup/);
 });
 
 test('a folder with both names for one version prefers Nyquest-Maxwell-Setup', async t => {
