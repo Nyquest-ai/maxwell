@@ -42,7 +42,7 @@ test('badged icons are cached files, with the plain icon as the fallback', t => 
   let made = 0;
   const image = { isEmpty: () => false, resize: ({ width }) => ({ toBitmap: () => Buffer.alloc(width * width * 4) }) };
   const nativeImage = { createFromPath: () => { made++; return image; }, createFromBitmap: () => ({ toPNG: () => Buffer.from('png') }) };
-  const icon = badge.createBadges({ nativeImage, dir });
+  const icon = badge.createBadges({ nativeImage, dir, platform: 'win32' });
   assert.equal(icon('C:/x/dark.png', ''), 'C:/x/dark.png');
   assert.equal(icon('C:/x/dark.png', 'other'), 'C:/x/dark.png');
   const file = icon('C:/x/dark.png', 'review');
@@ -50,6 +50,14 @@ test('badged icons are cached files, with the plain icon as the fallback', t => 
   assert.equal(fs.readFileSync(file).readUInt16LE(4), badge.SIZES.length);
   assert.equal(icon('C:/x/dark.png', 'review'), file);
   assert.equal(made, 1, 'cached');
+  for (const platform of ['linux', 'darwin']) {
+    const pngIcon = badge.createBadges({ nativeImage, dir, platform });
+    for (const state of ['working', 'review']) {
+      const png = pngIcon('dark.png', state);
+      assert.equal(png, path.join(dir, 'dark-' + state + '.png'));
+      assert.deepEqual(fs.readFileSync(png), Buffer.from('png'), 'raw PNG without an ICO header');
+    }
+  }
   const broken = badge.createBadges({ nativeImage: { createFromPath: () => ({ isEmpty: () => true }) }, dir });
   assert.equal(broken('C:/x/light.png', 'working'), 'C:/x/light.png');
   assert.equal(badge.createBadges({ dir })('C:/x/a.png', 'working'), 'C:/x/a.png');
