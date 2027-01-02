@@ -89,11 +89,13 @@ dlg.addEventListener('cancel',event=>{
 function resize() {
   box.style.height='auto';
   box.style.height=Math.min(180,Math.max(66,box.scrollHeight))+'px';
-  const b=$('[data-do="send"]');
-  if(b) b.disabled=!box.value.trim() || sending;
-  for(const f of [$('[data-do="queueSend"]'),$('[data-do="interrupt"]'),$('[data-do="steer"]')])if(f)f.disabled=!box.value.trim();
+  const b=$('[data-do="send"]'),hasText=!!box.value.trim();
+  if(b) b.disabled=!hasText || sending;
+  for(const f of [$('[data-do="queueSend"]'),$('[data-do="interrupt"]'),$('[data-do="steer"]')])if(f)f.disabled=!hasText;
   if(!state)return;
   const caption=$('#caption');
+  const showFix=!box.disabled&&hasText&&state.prefs.spellcheck!==false;
+  const fixButton=()=>showFix?'<span>·</span>'+btn('fixSpelling','','Fix all spelling','','Fix all spelling · Correct common English mistakes in this message'):'';
   const animation=b&&!sending&&animationIntent(box.value,state.chat);
   if(animation){
     const automatic=state.prefs.autoWebMedia===true&&!state.chat.files.length;
@@ -102,11 +104,11 @@ function resize() {
     b.title=target;
     b.setAttribute('aria-label',target);
     if(animation.error)b.disabled=true;
-    if(caption.dataset.target===target)return;
-    caption.dataset.target=target;
+    if(caption.dataset.target===target+showFix)return;
+    caption.dataset.target=target+showFix;
     caption.innerHTML=logo('google',15)+'<strong>'+esc(target)+'</strong>'+
       (animation.film?'<span>· Upload last image · 2 requests · Save video, music and synced film</span>':
-        automatic&&!animation.error?'<span>· Uses account quota</span>':'');
+        automatic&&!animation.error?'<span>· Uses account quota</span>':'')+fixButton();
     return;
   }
   const intent=b&&!sending&&!selectedTool()&&!state.mcp?.skill&&!state.mcp?.names.length&&webMediaIntent(box.value);
@@ -117,11 +119,29 @@ function resize() {
     b.setAttribute('aria-label',b.title);
   }
   const meter=intent?'':contextMeter(state.chat);
-  if(caption.dataset.target===target+meter)return;
-  caption.dataset.target=target+meter;
-  caption.innerHTML=intent?logo('google',15)+'<strong>'+target+'</strong>'+
+  if(caption.dataset.target===target+meter+showFix)return;
+  caption.dataset.target=target+meter+showFix;
+  caption.innerHTML=(intent?logo('google',15)+'<strong>'+target+'</strong>'+
     (automatic?'<span>· Uses account quota</span>':'')+'<span>·</span>'+btn('chatOnly','','Send as chat'):
-    icon('hand',14)+btn('preview','','Preview context')+'<span>·</span>Shift + Enter for a new line'+meter;
+    icon('hand',14)+btn('preview','','Preview context')+'<span>·</span>Shift + Enter for a new line'+meter)+fixButton();
+}
+
+// Fix all spelling (1.4). One native edit keeps the whole change in Undo.
+// Check the size first because insertText would silently cut off the end.
+function fixSpelling(){
+  if(box.disabled||state.prefs.spellcheck===false||!box.value.trim())return;
+  const {selectionStart,selectionEnd,selectionDirection,scrollTop}=box;
+  const {text,count,start,end}=spelling.fix(box.value,selectionStart,selectionEnd);
+  box.focus();
+  if(!count)return say('No common spelling mistakes found.');
+  if(text.length>box.maxLength)return say('The fixes would make the message too long. Nothing changed.');
+  box.select();
+  const edited=document.execCommand('insertText',false,text);
+  box.setSelectionRange(edited?start:selectionStart,edited?end:selectionEnd,selectionDirection);
+  box.scrollTop=scrollTop;
+  if(!edited)return say('Could not fix the spelling.');
+  say('Fixed '+count+' spelling mistake'+(count===1?'':'s')+'. '+(window.relay.system==='darwin'?'Cmd':'Ctrl')+' + Z to undo.');
+  return saveDraft();
 }
 // The context meter (0.90): how full the assistant's own context was after its last
 // reply here, from the numbers it reports (Codex, Claude Code, ACP agents that send them),
@@ -411,7 +431,7 @@ const ABILITIES_COMMON=[['Project access: Read only, Project edits or Full acces
 const ABILITIES_API=[['Web search, code execution and pictures where the provider offers them','Tool library · Ctrl + J'],
   ['Reads and edits a linked project through Maxwell’s project tools','Choose a project folder'],['Reasoning summaries','Settings → Show a summary of the reasoning']];
 const ABILITIES_ALL=[['Ask, retry or compare with another assistant','Right-click a reply'],['Rewrite your message: grammar, shorter, clearer, formal, translate','Select text in the message box, right-click → Rewrite selection'],
-  ['Spelling suggestions','Right-click an underlined word'],['Swarm: give one message to a team','Swarm button · Ctrl + G']];
+  ['Spelling','Fix all spelling below the message box, or right-click an underlined word'],['Swarm: give one message to a team','Swarm button · Ctrl + G']];
 function abilities(id){
   const c=state.chat,mine=c.id===id,keys=AGENT_OPTIONS[id]||[];
   const row=(name,status,where)=>'<tr><td>'+esc(name)+'</td><td>'+status+'</td><td>'+esc(where)+'</td></tr>';
@@ -1208,7 +1228,7 @@ function preferences() {
     <p>The reasoning summary stays collapsed under each reply and is never sent to other assistants. OpenAI may ask you to verify your organization first. PDFs as documents can cost more tokens than their text; up to 5 PDFs and 32 MB per message.</p>
     <p>OpenAI, Anthropic, Grok, Nyquest and local models can then list, read and search project files, and with Project edits change them, like the coding assistants. Files such as .env and keys are never shared. Turn this off to send only attached snapshots.</p>
     <p>Lets Claude Code and Antigravity run tests and checks through an inline Maxwell approval card instead of granting blanket Full access.</p>
-    <label class="toggle"><input id="spellcheck" type="checkbox" ${p.spellcheck!==false?'checked':''}> Check spelling as you type · right-click an underlined word for suggestions</label>
+    <label class="toggle"><input id="spellcheck" type="checkbox" ${p.spellcheck!==false?'checked':''}> Check spelling as you type and show Fix all spelling</label>
     <label>Voice input<select id="voiceEngine">${window.relay?.system&&window.relay.system!=='win32'?'':'<option value="windows" '+(p.voiceEngine!=='moonshine'?'selected':'')+'>Windows dictation · your Windows language</option>'}<option value="moonshine" ${p.voiceEngine==='moonshine'?'selected':''}>Moonshine · offline, English only</option></select></label>
     <label>OCR also reads<select id="ocrLanguage"><option value="">English only</option></select></label>
     <p id="ocrLanguageNote">OCR always reads English. A second language downloads its model once, the first time OCR uses it.</p>
@@ -1500,6 +1520,7 @@ async function act(op,arg='') {
   if(state.running&&!parallel&&!appWide.includes(op))throw Error('Finish or stop the current request first. Settings and themes still work.');
   const c=state.chat, id=c.id;
   if(op==='send'||op==='confirm') return transmit(op==='confirm');
+  if(op==='fixSpelling')return fixSpelling();
   await saveDraft();
   if(op==='extensions'||op.startsWith('ext:'))return extensionUI.action(op,arg);
   if(op==='clearTools'||op==='clearSkill'){

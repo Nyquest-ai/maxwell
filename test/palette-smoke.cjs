@@ -40,6 +40,19 @@ async function smoke() {
   };
   await until('typeof state!=="undefined"&&state&&document.querySelector("[data-do=send]")');
 
+  // Fix all spelling (1.4) must be a single undoable edit, even across lines.
+  const original='Teh message\n  has a speling mistake.', fixed='The message\n  has a spelling mistake.';
+  await run('box.value='+JSON.stringify(original)+';box.dispatchEvent(new Event("input"));box.setSelectionRange(4,11)');
+  await click('fixSpelling');
+  assert.equal(await run('box.value'),fixed);
+  assert.equal(await run('box.value.slice(box.selectionStart,box.selectionEnd)'),'message');
+  await run('saveDraft()');
+  assert.equal(host.db.threads.find(t=>t.uuid===host.db.active).draft,fixed);
+  assert.equal(await run('document.execCommand("undo")'),true);
+  assert.equal(await run('box.value'),original);
+  assert.equal(await run('state.chat.turns.length'),0);
+  console.log('PASS · Fix all spelling saves the whole draft and one Undo restores it');
+
   // A reply with code: coloured spans only inside pre code, and nothing from the text becomes markup.
   await run('document.querySelector("#message").value="Fix the parser";document.querySelector("#message").dispatchEvent(new Event("input"))');
   await click('send');

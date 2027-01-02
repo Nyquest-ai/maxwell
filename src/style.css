@@ -322,7 +322,7 @@ h1{font:650 clamp(27px,2.55vw,41px)/1.2 'Segoe UI Variable Display','Segoe UI',s
 .stop{background:var(--accent);color:white}
 .stop .i{fill:currentColor}
 #tools .folder{max-width:135px;overflow:hidden;white-space:nowrap;justify-content:flex-start}
-#caption{justify-content:center;color:var(--muted);font-size:12px;gap:6px;padding-top:9px}
+#caption{justify-content:center;flex-wrap:wrap;color:var(--muted);font-size:12px;gap:6px;padding-top:9px}
 #caption button{font-size:12px;color:inherit;padding:2px}
 #caption button:hover{color:var(--accent)}
 .notice{display:flex;align-items:center;gap:9px;flex-wrap:wrap;background:var(--soft);color:var(--accent);font-size:13px;padding:9px 13px;border-radius:12px;margin-bottom:11px;overflow-wrap:anywhere}
