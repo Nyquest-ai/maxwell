@@ -1,29 +1,30 @@
 'use strict';
 
-// Run with Electron on Windows. The only executable is local Node running an
-// offline echo. No agents, sign-ins, customer data, or external connections.
+// Run with Electron. Local Node stands in for each CLI with an offline echo.
+// No agents, sign-ins, customer data, or external connections.
 const { app, BrowserWindow } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const assert = require('node:assert/strict');
 const { setTimeout: wait } = require('node:timers/promises');
+const { smokePty } = require('./native-smoke-runtime.cjs');
 const archive = process.argv.includes('--archive');
 const here = path.join(__dirname,archive?'../dist/Maxwell/resources/app.asar/src':'../src');
 const { attachNative, loadPty } = require(path.join(here,'native.cjs'));
-const pty = archive ? require(path.join(__dirname,'../dist/tools/node_modules/node-pty')) : loadPty(false);
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-term-smoke-'));
 app.setPath('userData', dir);
 app.whenReady().then(async () => {
+  // Load after app.whenReady() so setup errors reach the smoke log.
+  const node = process.platform === 'win32' ? path.join(process.env.ProgramFiles, 'nodejs', 'node.exe')
+    : ['/usr/local/bin/node', '/usr/bin/node', '/opt/homebrew/bin/node'].find(f => fs.existsSync(f));
+  const pty = smokePty({ archive, loadPty, node, dir });
   const win = new BrowserWindow({
     show: false, width: 1200, height: 780,
     webPreferences: { preload: path.join(here, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false }
   });
   const web = win.webContents;
   web.session.webRequest.onBeforeRequest((req, done) => done({ cancel: !req.url.startsWith('file:') }));
-  // Node stands in for every program; on Linux and macOS from its usual folders.
-  const node = process.platform === 'win32' ? path.join(process.env.ProgramFiles, 'nodejs', 'node.exe')
-    : ['/usr/local/bin/node', '/usr/bin/node', '/opt/homebrew/bin/node'].find(f => require('node:fs').existsSync(f));
   const plain = require(path.join(here, 'platform.cjs')).plainShell();
   const host = { blank: dir, view: () => ({ chat: { folder: '' } }),
     cli: { discover: async () => ({ codex: { available: true, path: node }, grok: { available: true, path: node } }) } };
