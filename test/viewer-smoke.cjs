@@ -247,8 +247,10 @@ async function run() {
   await view.executeJavaScript('location.href="file:///C:/Windows/win.ini"').catch(() => {});
   await settled();
   assert.equal(view.getURL(), base + '/', 'local files stay out of reach');
+  // A local pop-up can finish before executeJavaScript returns (1.2).
+  const popupLoaded = new Promise(r => view.once('did-finish-load', r));
   await view.executeJavaScript('window.open("' + base + '/two")');
-  await new Promise(r => view.once('did-finish-load', r));
+  await popupLoaded;
   assert.equal(view.getURL(), base + '/two');
   assert.equal(opened().length, 1, 'a pop-up loads in the same viewer');
   assert.equal(await view.executeJavaScript('navigator.permissions.query({name:"geolocation"}).then(s=>s.state)'), 'denied');
@@ -288,10 +290,11 @@ async function run() {
   await go('javascript:alert(1)');
   await barUntil('document.getElementById("lock").textContent==="Type a web address or search words"', 'other schemes refused');
   assert.equal(view.getURL(), base + '/');
-  // A later update from the same page (here its title) leaves the message in place.
+  // The window title changes before the separate bar receives the update (1.2).
+  await barJs('window.webBar.on(event => { if (event.kind === "state") window.lastBarTitle = event.state.title; })');
   await view.executeJavaScript('document.title="Renamed"');
   await barUntil(() => link.getTitle().startsWith('Renamed'), 'title update');
-  await wait(300);
+  await barUntil('window.lastBarTitle === "Renamed"', 'title update reached the bar');
   assert.equal(await barJs('document.getElementById("lock").textContent'), 'Type a web address or search words', 'the refusal stays until the address changes');
   // The bar has only its two calls; the page has no preload at all.
   assert.equal(await barJs('typeof require + typeof process + typeof window.webBar.call'), 'undefinedundefinedfunction');
