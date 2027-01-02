@@ -2,6 +2,8 @@
 
 Highlights of each release, newest first. Each release on [GitHub Releases](https://github.com/Nyquest-ai/maxwell/releases) has full notes and the installer. Releases before 0.48.0 were called Gambit, and 0.48.0 to 0.62.0 Nyquest Maxwell.
 
+**New in 1.2.2** — Raise test coverage of src/film-mix.cjs (20.9% of 277 lines); UI test web-generate-smoke fails; UI test native-smoke fails; UI test viewer-smoke fails; UI test agent-browser-smoke fails. Prepared by Maxwell Master.
+
 **New in 1.2.1** — Raise test coverage of src/gemini-page.cjs (38.3% of 665 lines); Raise test coverage of src/mcp-apps.cjs (44.4% of 180 lines); Raise test coverage of src/gemini-reference.cjs (44.8% of 134 lines). Prepared by Maxwell Master.
 
 **New in 1.2.0** — Live check: the first real update from 0.47.0 to the next release; Issue #2: Linux: "Maxwell hit an unexpected error" when a chat starts running (tray status dot is an .ico); Issue #5: Linux: the tray icon's menu never opens, so Quit Maxwell cannot be reached from the tray. Prepared by Maxwell Master.
