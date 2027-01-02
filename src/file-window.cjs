@@ -131,6 +131,15 @@ function attachFiles(win,host){
   });
   handle('relay:files',async (op,data={})=>{
     switch(op){
+      case 'treeList':case 'treePreview':case 'treeTrash':case 'treePaste':{
+        const {dialog,shell}=require('electron');
+        return require('./project-tree.cjs').projectTree(host,op,data,{
+          preview:choose,trash:file=>shell.trashItem(file),
+          confirm:async(message,detail,label)=>(await dialog.showMessageBox(win,{
+            type:'question',message,detail,buttons:['Cancel',label],defaultId:0,cancelId:0
+          })).response===1
+        });
+      }
       case 'open':return choose();
       case 'page':return files.page(data.token,data.page);
       case 'convert':return files.convert(data.token);

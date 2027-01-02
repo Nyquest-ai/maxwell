@@ -934,6 +934,8 @@ function draw(next,jump=false) {
   const returned=wasRunning&&!next.running&&!box.value.trim();
   if(changed||(next.running&&!wasRunning)||returned||sending||document.activeElement!==box) box.value=next.chat.draft||'';
   document.body.classList.toggle('busy',state.running);
+  // Project files (1.2) takes space on the rail. Set its visibility before revealing the current tab.
+  projectTreeUI.sync(state.chat);
   sidebar(); chatTabs(changed); topbar(); inspector(); transcript(jump||changed); composer();
   if(typeof agentBrowserUI!=='undefined')agentBrowserUI.render();
   if(state.review)extensionUI.review('extensionReview',state.review,changed);

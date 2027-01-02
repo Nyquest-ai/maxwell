@@ -130,10 +130,11 @@ async function smoke() {
     await click('#popup .dlghead [data-do=dismiss]');
     await until('!document.querySelector("#popup").open');
   }
-  async function layout(width,height) {
-    phase='responsive tab strip at '+width;
-    win.setSize(width,height);
-    await wait(180);
+  async function checkStrip(width) {
+    // Native resize can arrive late on macOS. Give the rail's ResizeObserver
+    // a layout pass before measuring the selected tab (1.2).
+    await until('Math.abs(innerWidth-'+win.getContentSize()[0]+')<=1');
+    await js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))');
     const metrics = await js(`(()=>{
       const bar=document.querySelector('#tabRail'), selected=bar.querySelector('.selected');
       const row=bar.getBoundingClientRect(), item=selected.getBoundingClientRect();
@@ -141,10 +142,15 @@ async function smoke() {
       return {overflow:selectors.filter(s=>{const el=document.querySelector(s);return el.scrollWidth>el.clientWidth+3;}),
         rail:[row.left,row.right],tab:[item.left,item.right],stream:document.querySelector('#stream').clientHeight};
     })()`);
-    await shot('chat',width);
     const {overflow,rail,tab,stream}=metrics;
     assert(!overflow.length && stream>85 && tab[1]>tab[0] && tab[1]<=rail[1]+2 && tab[0]>=rail[0]-2,
       'Layout overflow or current tab out of view at '+width+' '+JSON.stringify(metrics));
+  }
+  async function layout(width,height) {
+    phase='responsive tab strip at '+width;
+    win.setSize(width,height);
+    await checkStrip(width);
+    await shot('chat',width);
     await overview(width);
   }
   const models=fallbackModels('codex').slice(0,2);
@@ -314,6 +320,8 @@ async function smoke() {
     await open(uuid);
     await js("change('folder')");
     await until('state.chat.folder==='+JSON.stringify(folder));
+    assert.equal(await js(q('#treeToggle')+'.hidden'),false);
+    await checkStrip('narrow width with Project files');
     assert.equal(await js('state.accessLevel'),'read');
   }
   await click('[data-do=edits]');

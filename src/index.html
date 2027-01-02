@@ -30,8 +30,10 @@
   <main>
     <nav id="chatTabs" aria-label="Open chats">
       <div id="tabRail"></div>
+      <button id="treeToggle" aria-controls="projectTree" aria-expanded="false" hidden>Project files</button>
       <div id="tabActions"></div>
     </nav>
+    <section id="projectTree" aria-label="Project files" tabindex="-1" hidden></section>
     <div id="stream" tabindex="0" aria-label="Conversation"></div>
     <div id="bottom">
       <div id="notices" aria-live="polite"></div>
@@ -73,6 +75,7 @@
 <script src="workspaces.js"></script>
 <script src="swarm-ui.js"></script>
 <script src="files.js"></script>
+<script src="project-tree.js"></script>
 <script src="web-run.js"></script>
 <script src="extensions.js"></script>
 <script src="colab.js"></script>

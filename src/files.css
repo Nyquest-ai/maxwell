@@ -1,4 +1,26 @@
 #nav{flex-shrink:1;min-height:130px;overflow-y:auto}
+/* Project files (1.2). Keep the composer at its usual width on small screens. */
+#treeToggle[hidden],#projectTree[hidden]{display:none}
+#treeToggle{flex:none;font-size:12px;padding:5px 8px}
+#treeToggle[aria-expanded=true],#projectTree .chosen{background:var(--soft);color:var(--accent)}
+main:has(#projectTree:not([hidden])){display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr) 288px}
+#chatTabs{grid-column:1/-1}
+#projectTree{grid-area:2/2/4/3;display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--line);background:var(--well);padding:8px;font-size:13px;outline:none}
+@media(max-width:1350px){
+  main:has(#projectTree:not([hidden])){grid-template-columns:minmax(0,1fr)}
+  #projectTree{grid-area:2/1/4/2;position:absolute;inset:0 0 0 auto;width:min(100%,300px);z-index:5;box-shadow:-8px 0 24px var(--shadow)}
+}
+.treeBar,.treeRow{display:flex;align-items:center;border-radius:7px}
+#projectTree button{padding:5px 7px;flex:none}
+.treeBar button:last-child{margin-left:auto}
+.treeTarget{color:var(--muted);font-size:12px;padding:8px 6px;overflow-wrap:anywhere;max-height:65px;overflow:auto}
+.treeContents{overflow:auto;flex:1;padding-top:4px;color:var(--muted)}
+.treeBranch{margin-left:13px;padding-left:4px;border-left:1px solid var(--line)}
+.treeRow:hover{background:var(--hover)}
+#projectTree .treeName{justify-content:start;flex:1;overflow-wrap:anywhere;color:inherit;min-width:85px}
+.treeName[aria-expanded]{color:var(--text)!important}
+.treeName[aria-expanded]::before{content:'›'}
+.treeName[aria-expanded=true]::before{transform:rotate(90deg)}
 #filesView{width:min(1100px,95vw);max-height:92vh;padding:0;border:1px solid var(--edge);border-radius:20px;color:var(--text);background:var(--bg);box-shadow:0 25px 100px #050e2538;overflow:hidden}
 #filesView::backdrop{background:#090f2559;backdrop-filter:blur(5px)}
 #filesView[open]:has(.readerGrid){display:flex;flex-direction:column;height:min(790px,89vh)}

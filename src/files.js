@@ -57,7 +57,7 @@ function closeFiles(){
 viewer.addEventListener('cancel',e=>{e.preventDefault();closeFiles();});
 const closeFilesBtn=()=>fileAction('close',icon('close'),'mini','aria-label="Close file viewer"');
 function fileError(text,ok=false){const message=within('.fileMessage');if(message){message.textContent=text;message.classList.toggle('ok',ok);}else say(text);}
-async function openFiles(dropped) {
+async function openFiles(dropped,projectFile) {
   if(!state||state.running||sending||fileLoading||webId||dlg.open)return;
   if(viewer.open)closeFiles();
   const generation=++fileCycle;
@@ -67,7 +67,7 @@ async function openFiles(dropped) {
     scopeId=state.chat.uuid;
     viewer.innerHTML='<section class="readerPrompt"><h2>Open files</h2><p>Preparing a private preview on this PC…</p>'+fileAction('close','Cancel','outline')+'</section>';
     viewer.showModal();
-    const items=await (dropped?window.relay.dropFiles(dropped):filesCall('open'));
+    const items=await (projectFile?filesCall('treePreview',projectFile):dropped?window.relay.dropFiles(dropped):filesCall('open'));
     if(generation!==fileCycle){await filesCall('release');return;}
     if(!items.length){closeFiles();return;}
     fileItems=items;
