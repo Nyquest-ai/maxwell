@@ -135,17 +135,22 @@ async function smoke() {
     phase='responsive tab strip at '+width;
     win.setSize(width,height);
     await wait(180);
-    const metrics = await js(`(()=>{
+    // The tab strip fits its cards and scrolls the current tab into view from a ResizeObserver,
+    // which runs at the next frame. A slow Mac can be measured after the new size but before that
+    // frame (1.2.1), so measure after two frames and until it settles; a tab that never comes into
+    // view still fails.
+    const measure = () => js(`new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
       const bar=document.querySelector('#tabRail'), selected=bar.querySelector('.selected');
       const row=bar.getBoundingClientRect(), item=selected.getBoundingClientRect();
       const selectors=['#layout','main','#bottom','#compose','#tools'];
-      return {overflow:selectors.filter(s=>{const el=document.querySelector(s);return el.scrollWidth>el.clientWidth+3;}),
-        rail:[row.left,row.right],tab:[item.left,item.right],stream:document.querySelector('#stream').clientHeight};
-    })()`);
+      done({overflow:selectors.filter(s=>{const el=document.querySelector(s);return el.scrollWidth>el.clientWidth+3;}),
+        rail:[row.left,row.right],tab:[item.left,item.right],stream:document.querySelector('#stream').clientHeight});
+    })))`);
+    const fits = ({overflow,rail,tab,stream}) => !overflow.length && stream>85 && tab[1]>tab[0] && tab[1]<=rail[1]+2 && tab[0]>=rail[0]-2;
+    let metrics = await measure();
+    for (let i = 0; i < 40 && !fits(metrics); i++) { await wait(75); metrics = await measure(); }
     await shot('chat',width);
-    const {overflow,rail,tab,stream}=metrics;
-    assert(!overflow.length && stream>85 && tab[1]>tab[0] && tab[1]<=rail[1]+2 && tab[0]>=rail[0]-2,
-      'Layout overflow or current tab out of view at '+width+' '+JSON.stringify(metrics));
+    assert(fits(metrics), 'Layout overflow or current tab out of view at '+width+' '+JSON.stringify(metrics));
     await overview(width);
   }
   const models=fallbackModels('codex').slice(0,2);
