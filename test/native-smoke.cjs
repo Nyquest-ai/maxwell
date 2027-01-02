@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const assert = require('node:assert/strict');
 const { setTimeout: wait } = require('node:timers/promises');
-const { smokePty } = require('./native-smoke-runtime.cjs');
+const { smokePty, terminalWindowOptions, waitForOutput } = require('./native-smoke-runtime.cjs');
 const archive = process.argv.includes('--archive');
 const here = path.join(__dirname,archive?'../dist/Maxwell/resources/app.asar/src':'../src');
 const { attachNative, loadPty } = require(path.join(here,'native.cjs'));
@@ -19,10 +19,7 @@ app.whenReady().then(async () => {
   const node = process.platform === 'win32' ? path.join(process.env.ProgramFiles, 'nodejs', 'node.exe')
     : ['/usr/local/bin/node', '/usr/bin/node', '/opt/homebrew/bin/node'].find(f => fs.existsSync(f));
   const pty = smokePty({ archive, loadPty, node, dir });
-  const win = new BrowserWindow({
-    show: false, width: 1200, height: 780,
-    webPreferences: { preload: path.join(here, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false }
-  });
+  const win = new BrowserWindow(terminalWindowOptions(path.join(here, 'preload.cjs')));
   const web = win.webContents;
   web.session.webRequest.onBeforeRequest((req, done) => done({ cancel: !req.url.startsWith('file:') }));
   const plain = require(path.join(here, 'platform.cjs')).plainShell();
@@ -47,12 +44,13 @@ app.whenReady().then(async () => {
   require('electron').ipcMain.handle('relay', (_,op) => op==='preview'?{value:{prompt:'Synthetic handoff'}}:{ error: 'Synthetic terminal test' });
   await win.loadFile(path.join(here, 'index.html'));
   const run = code => web.executeJavaScript(code);
+  const output = text => run(`(${waitForOutput})(${JSON.stringify(text)})`);
   await run("window.openTerminal('codex', cliTools.find(t => t.id === 'codex' && t.command === '/status'))");
   async function until(expr) {
     for (let n = 0; n < 100; n++) { if (await run(expr)) return; await wait(75); }
     throw Error('Terminal check timed out on ' + expr);
   }
-  await until("document.querySelector('.xterm-rows').textContent.includes('READY')");
+  await output('READY');
   await run("document.querySelector('.nt-handoff').click()");
   await until("document.querySelector('#nt-text').value==='Synthetic handoff'");
   assert.ok(writes.every(t=>!t.includes('Synthetic')));
@@ -67,8 +65,10 @@ app.whenReady().then(async () => {
   assert.match(await run("document.querySelector('.nt-guidance').textContent"), /permanent/);
   await run(`list.value = Array.from(list.options).find(o=>o.textContent.endsWith(' · /status')).value;
     list.dispatchEvent(new Event('change'))`);
+  // The dialog resizes first. Its ResizeObserver then fits xterm to the smaller space.
+  const screenWidth = await run("document.querySelector('.xterm-screen').clientWidth");
   win.setSize(870,620);
-  await wait(150);
+  await until(`document.querySelector('.xterm-screen').clientWidth < ${screenWidth}`);
   assert.ok(await run(`(() => {const d=document.querySelector('.native-terminal');
     return d.scrollWidth <= d.clientWidth && d.scrollHeight <= d.clientHeight;})()`));
   await run("document.querySelector('.nt-prefill').click()");
@@ -77,12 +77,12 @@ app.whenReady().then(async () => {
   assert.ok(writes.every(t => !/[\r\n]/.test(t)));
   // Only the following deliberate, separate paste submits the synthetic line.
   await run(`document.querySelector('.nt-paste').click();document.querySelector('#nt-text').value='RELAY123\\n';document.querySelector('.nt-insert').click()`);
-  await until("document.querySelector('.xterm-rows').textContent.includes('ECHO:/statusRELAY123')");
+  await output('ECHO:/statusRELAY123');
   await until("document.querySelector('.nt-state').textContent.includes('Exited')");
   await run("document.querySelector('.nt-close').click()");
   await until("!document.querySelector('dialog.native-terminal')");
   await run("window.openTerminal('codex',undefined,'skill example from test@demo')");
-  await until("document.querySelector('.xterm-rows').textContent.includes('READY')");
+  await output('READY');
   await until("document.querySelector('#nt-text').value.startsWith('Use the skill example from test@demo')");
   assert.ok(writes.every(t=>!t.includes('Synthetic')&&!t.includes('test@demo')));
   await run("document.querySelector('.nt-cancel').click()");
@@ -91,7 +91,7 @@ app.whenReady().then(async () => {
   await until("!document.querySelector('dialog.native-terminal')");
   // The PowerShell console: no CLI actions or handoff, and selections go to the message.
   await run("window.openTerminal('powershell')");
-  await until("document.querySelector('.xterm-rows').textContent.includes('READY')");
+  await output('READY');
   if (process.platform === 'win32') assert.match(launches.at(-1).file, /\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe$/i);
   else assert.equal(launches.at(-1).file, plain.path);
   assert.equal(await run("document.querySelector('#native-title').textContent"), plain.name);
@@ -112,7 +112,7 @@ app.whenReady().then(async () => {
   await until("!document.querySelector('dialog.native-terminal')");
   // Grok Build opens its own CLI. Before 0.62.0 the button did nothing.
   await run("window.openTerminal('grok')");
-  await until("document.querySelector('.xterm-rows').textContent.includes('READY')");
+  await output('READY');
   assert.equal(launches.at(-1).file, node);
   assert.equal(await run("document.querySelector('#native-title').textContent"), 'Grok Build terminal');
   assert.ok(await run("document.querySelector('.nt-actions').hidden && !document.querySelector('.nt-handoff').hidden"));
@@ -122,7 +122,7 @@ app.whenReady().then(async () => {
   // handoff or chat controls, and Connections hears when the window closes.
   cliArgs = ['login'];
   await run("window.__signedIn = 0; window.openSignIn('codex', () => { window.__signedIn++; })");
-  await until("document.querySelector('.xterm-rows').textContent.includes('READY')");
+  await output('READY');
   assert.deepEqual(launches.at(-1), { file: node, args: ['login'] });
   assert.equal(await run("document.querySelector('#native-title').textContent"), 'Codex sign-in');
   assert.ok(await run("document.querySelector('.nt-actions').hidden && document.querySelector('.nt-handoff').hidden && document.querySelector('.nt-tochat').hidden"));
