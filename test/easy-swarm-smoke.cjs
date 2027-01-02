@@ -10,6 +10,7 @@ const os = require('node:os');
 const childProcess = require('node:child_process');
 const assert = require('node:assert/strict');
 const { setTimeout: wait } = require('node:timers/promises');
+const { captureScreenshot } = require('./screenshot.cjs');
 const root = path.resolve(__dirname, '..');
 const out = path.join(root, 'dist', 'preview');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'gambit-easy-swarm-'));
@@ -93,7 +94,7 @@ async function smoke() {
   const shot = async name => {
     web.invalidate();
     await wait(300);
-    const image = await web.capturePage();
+    const image = await captureScreenshot(web, name);
     assert(!image.isEmpty(), name);
     fs.writeFileSync(path.join(out, name + '.png'), image.toPNG());
   };

@@ -7,6 +7,7 @@ const os = require('node:os');
 const assert = require('node:assert/strict');
 const childProcess = require('node:child_process');
 const { setTimeout: wait } = require('node:timers/promises');
+const { saveScreenshot } = require('./screenshot.cjs');
 const root = path.resolve(__dirname,'..');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(),'relay-ui-'));
 const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'gambit-undo-')));
@@ -60,7 +61,7 @@ async function smoke() {
   await until('document.querySelectorAll("details.difffile").length===3');
   assert.equal(await run('document.querySelectorAll("details.difffile pre.diffcode").length'),4);
   web.invalidate();await wait(400);
-  fs.writeFileSync(path.join(out,'undo-review.png'),(await web.capturePage()).toPNG());
+  await saveScreenshot(web, path.join(out,'undo-review.png'));
   console.log('PASS · an editing reply shows +3 −3 in 3 files and opens a diff for each file');
   // 0.65.0: a wide window opens side by side, with old and new line numbers and the changed words marked.
   assert.equal(await run('document.querySelectorAll("pre.diffcode.split").length'),4);
@@ -73,7 +74,7 @@ async function smoke() {
   assert.ok(await run('document.querySelector("#popup").getBoundingClientRect().width>1000'));
   await run('document.querySelectorAll("details.difffile").forEach(d=>d.open=d.querySelector("code").textContent==="app.js")');
   web.invalidate();await wait(400);
-  fs.writeFileSync(path.join(out,'undo-split.png'),(await web.capturePage()).toPNG());
+  await saveScreenshot(web, path.join(out,'undo-split.png'));
   // Unified keeps the signs, marks the same words, and is remembered.
   await click('diffLayout','unified');
   await until('!document.querySelector("pre.diffcode.split")&&document.querySelectorAll("pre.diffcode").length===4');
@@ -95,7 +96,7 @@ async function smoke() {
   assert.match(await run('document.querySelector(".diffcomments").innerText'),/app\.js line 2/);
   await run('document.querySelector(".diffcomments").scrollIntoView()');
   web.invalidate();await wait(400);
-  fs.writeFileSync(path.join(out,'undo-comments.png'),(await web.capturePage()).toPNG());
+  await saveScreenshot(web, path.join(out,'undo-comments.png'));
   await click('diffSendComments');
   await until('!document.querySelector("#popup").open');
   assert.match(await run('document.querySelector("#message").value'),/^Please address these review comments[\s\S]*1\. app\.js line 2 \(`line two`\): Use a constant here$/);

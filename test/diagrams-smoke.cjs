@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const assert = require('node:assert/strict');
 const { setTimeout: wait } = require('node:timers/promises');
+const { saveScreenshot } = require('./screenshot.cjs');
 const root = path.resolve(__dirname,'..');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(),'relay-ui-'));
 app.setPath('userData',profile);
@@ -46,7 +47,7 @@ async function smoke() {
     await until('!state.running&&state.chat.turns.length>'+turns+'&&document.querySelectorAll(".answer").length>'+turns);
   };
   const shot=async name=>{await wait(400);fs.mkdirSync(path.join(root,'dist','preview'),{recursive:true});
-    fs.writeFileSync(path.join(root,'dist','preview',name+'.png'),(await web.capturePage()).toPNG());};
+    await saveScreenshot(web, path.join(root,'dist','preview',name+'.png'));};
   await until('typeof state!=="undefined"&&state&&document.querySelector("[data-do=send]")');
   assert.equal(await run('typeof katex'),'object');
   assert.equal(await run('typeof mermaid'),'undefined');

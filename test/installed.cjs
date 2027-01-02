@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: wait } = require('node:timers/promises');
+const { saveScreenshot } = require('./screenshot.cjs');
 const root = path.resolve(__dirname,'..');
 const src = path.join(root,'dist',process.argv.includes('--stage')?'Maxwell-next':'Maxwell','resources/app.asar/src');
 const { Host } = require(path.join(src,'host.cjs'));
@@ -33,7 +34,7 @@ app.whenReady().then(async()=>{
     web.invalidate();await wait(480);
     const out = path.join(root,'dist/preview');
     fs.mkdirSync(out,{recursive:true});
-    fs.writeFileSync(path.join(out,name+'.png'),(await web.capturePage()).toPNG());
+    await saveScreenshot(web, path.join(out,name+'.png'));
   };
   await capture('installed');
   for(const [action,name] of [['pickModel','models'],['pickEffort','effort']]){

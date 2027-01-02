@@ -9,6 +9,7 @@ const os = require('node:os');
 const http = require('node:http');
 const assert = require('node:assert/strict');
 const { setTimeout: wait } = require('node:timers/promises');
+const { saveScreenshot } = require('./screenshot.cjs');
 const root = path.resolve(__dirname,'..');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(),'relay-ui-'));
 app.setPath('userData',profile);
@@ -31,17 +32,10 @@ cli.runCli = async options => /blue/.test(options.prompt)
   ? { text: 'Made the button blue.', activity: { files: ['src/App.jsx'], edits: 1 } }
   : { text: 'Start it with `npm run dev`, then open '+base+' . The [about page]('+base+'about) shows the version.' };
 
-// Screenshots are kept for review only; Windows can briefly refuse a capture
-// ("display surface not available"), so try again before failing.
-async function grab(contents){
-  for(let i=0;;i++){
-    try{return await contents.capturePage();}catch(error){if(i>=5)throw error;await new Promise(r=>setTimeout(r,300));}
-  }
-}
 // A review picture Windows still refuses after the retries is skipped, not a failure:
 // no check depends on it.
 async function keep(name,contents){
-  try{fs.writeFileSync(path.join(root,'dist','preview',name),(await grab(contents)).toPNG());}
+  try{await saveScreenshot(contents, path.join(root,'dist','preview',name));}
   catch(error){console.log('NOTE · review screenshot '+name+' skipped: '+error.message);}
 }
 async function smoke() {

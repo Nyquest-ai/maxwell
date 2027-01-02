@@ -5,6 +5,7 @@ const {app,safeStorage,session}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {execFileSync}=require('node:child_process');
 const {setTimeout:wait}=require('node:timers/promises');
+const { saveScreenshot } = require('./screenshot.cjs');
 const assert=require('node:assert/strict');
 const {prepareFFmpeg}=require('./web-generate-media.cjs');
 const root=path.resolve(__dirname,'..');
@@ -235,7 +236,7 @@ async function smoke(){
   };
   const shot=async name=>{
     web.invalidate();await wait(220);
-    fs.writeFileSync(path.join(out,name+'.png'),(await web.capturePage()).toPNG());
+    await saveScreenshot(web, path.join(out,name+'.png'));
   };
   await until('document.querySelector("#welcome")');
   const prompts=['Create an image of a blue knight on a chessboard.','/video A slow flight above a beach at dawn.','/music Soft piano and cello.'];

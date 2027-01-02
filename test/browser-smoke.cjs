@@ -3,6 +3,7 @@
 // session serves the provider URLs below. Do not run page scripts on live sites.
 const {app,session,safeStorage}=require('electron');
 const {setTimeout:wait}=require('node:timers/promises');
+const { saveScreenshot } = require('./screenshot.cjs');
 const fs=require('node:fs'), path=require('node:path'), os=require('node:os');
 const assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'..');
@@ -46,7 +47,7 @@ async function test(){
   };
   const shot=async name=>{
     web.invalidate();await wait(320);
-    fs.writeFileSync(path.join(out,name+'.png'),(await web.capturePage()).toPNG());
+    await saveScreenshot(web, path.join(out,name+'.png'));
   };
   const tab=async id=>{
     await until('document.querySelector("#btTabs .current .bt-select")?.dataset.arg==='+JSON.stringify(id)+' && document.querySelector("#btHost").textContent.includes(".") && !document.querySelector("#webbar").classList.contains("bt-loading")');

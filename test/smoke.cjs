@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const assert = require('node:assert/strict');
 const { setTimeout: wait } = require('node:timers/promises');
+const { saveScreenshot } = require('./screenshot.cjs');
 const root = path.resolve(__dirname,'..');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(),'relay-ui-'));
 app.setPath('userData',profile);
@@ -76,7 +77,7 @@ async function smoke() {
   const shot=async name=>{
     web.invalidate();
     await wait(440);
-    fs.writeFileSync(path.join(out,name+'.png'),(await web.capturePage()).toPNG());
+    await saveScreenshot(web, path.join(out,name+'.png'));
   };
   const logoFor=async (theme,selector='.brand img')=>{
     const mode=theme==='system'?await run('matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"'):theme;

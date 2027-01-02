@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const assert = require('node:assert/strict');
 const { setTimeout: wait } = require('node:timers/promises');
+const { saveScreenshot } = require('./screenshot.cjs');
 const root = path.resolve(__dirname, '..');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-ui-'));
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-own-'));
@@ -45,7 +46,7 @@ async function smoke() {
   const run = code => web.executeJavaScript(code);
   const click = async (action, arg) => { const sel = '[data-do="' + action + '"]' + (arg !== undefined ? '[data-arg="' + arg + '"]' : '');
     if (await run('(()=>{const e=document.querySelector(' + JSON.stringify(sel) + ');if(!e)return false;e.click();return true;})()') !== true) throw Error('No button ' + sel + ': ' + await run('document.body.innerText.slice(-400)')); };
-  const shot = async name => { if (process.env.MAXWELL_SHOTS) { await wait(400); fs.writeFileSync(path.join(process.env.MAXWELL_SHOTS, name + '.png'), (await web.capturePage()).toPNG()); } };
+  const shot = async name => { if (process.env.MAXWELL_SHOTS) { await wait(400); await saveScreenshot(web, path.join(process.env.MAXWELL_SHOTS, name + '.png')); } };
   const until = async (code, tries = 200) => {
     for (let i = 0; i < tries; i++) { if (await run('!!(' + code + ')')) return; await wait(50); }
     throw Error('Timed out ' + code + ' ' + await run('document.body.innerText.slice(-600)'));

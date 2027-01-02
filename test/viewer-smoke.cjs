@@ -10,6 +10,7 @@ const http = require('node:http');
 const zlib = require('node:zlib');
 const assert = require('node:assert/strict');
 const { setTimeout: wait } = require('node:timers/promises');
+const { captureScreenshot, saveScreenshot } = require('./screenshot.cjs');
 const root = resolve(__dirname, '..');
 const src = process.argv.includes('--archive') ? join(root, 'dist', 'Maxwell', 'resources/app.asar/src') : join(root, 'src');
 const { registerScheme } = require(join(src, 'file-window.cjs'));
@@ -21,16 +22,8 @@ const temp = fs.mkdtempSync(join(os.tmpdir(), 'Gambit-viewer-test-'));
 app.setPath('userData', temp);
 app.commandLine.appendSwitch('force-device-scale-factor', '1');
 
-// A window that has not drawn yet makes Chromium fail the capture (UnknownVizError)
-// or return an empty picture; src/preview.cjs retries the same way.
-async function grab(contents) {
-  for (let i = 0; ; i++) {
-    try { const image = await contents.capturePage(); if (!image.isEmpty() || i === 8) return image; } catch (error) { if (i === 8) throw error; }
-    // Ask Chromium to draw again ("Current display surface not available"), as agent-browser.cjs does.
-    contents.invalidate();
-    await wait(300 + i * 150);
-  }
-}
+// Keep the longer waits for viewer windows that can take several seconds to draw.
+const viewerDelays = Array.from({ length: 8 }, (_, i) => 300 + i * 150);
 
 function zip(files) {
   const locals = [], central = [];
@@ -88,7 +81,7 @@ async function textPicture(lines) {
   const w = new BrowserWindow({ show: false, width: 1000, height: 420, webPreferences: { sandbox: true } });
   await w.loadURL('data:text/html,' + encodeURIComponent('<body style="margin:0;background:#fff;color:#111;font:44px Arial,sans-serif;padding:40px">' + lines.map(l => '<p style="margin:0 0 24px">' + l + '</p>').join('') + '</body>'));
   await wait(400);
-  const image = await grab(w.webContents);
+  const image = await captureScreenshot(w.webContents, 'OCR picture', viewerDelays);
   w.destroy();
   return image;
 }
@@ -131,7 +124,11 @@ async function run() {
   assert.deepEqual(await js('[...document.querySelectorAll(".sheetGrid tbody tr")].map(r=>[...r.cells].map(c=>c.textContent))'), [['1', 'Region', 'Sales'], ['2', 'West', '1250']]);
   assert.equal(await js('document.querySelector(".sheetGrid td.num")?.textContent'), '1250');
   assert.deepEqual(await js('[...document.querySelectorAll(".sheetTabs button")].map(b=>b.textContent)'), ['Totals', 'Notes']);
-  const shot = async name => { await wait(250); fs.mkdirSync(join(root, 'dist', 'preview'), { recursive: true }); fs.writeFileSync(join(root, 'dist', 'preview', name + '.png'), (await grab(web)).toPNG()); };
+  const shot = async name => {
+    await wait(250);
+    fs.mkdirSync(join(root, 'dist', 'preview'), { recursive: true });
+    await saveScreenshot(web, join(root, 'dist', 'preview', name + '.png'), viewerDelays);
+  };
   await shot('viewer-grid');
   await click('.sheetTabs button:nth-child(2)');
   await until('document.querySelector(".sheetGrid td")?.textContent==="Checked by Lee"', 'second sheet');
@@ -197,7 +194,7 @@ async function run() {
   assert.equal(failed, false);
   assert.ok(reader.webContents.getURL().endsWith('/atlas.pdf'));
   fs.mkdirSync(join(root, 'dist', 'preview'), { recursive: true });
-  fs.writeFileSync(join(root, 'dist', 'preview', 'viewer-pdf.png'), (await grab(reader.webContents)).toPNG());
+  await saveScreenshot(reader.webContents, join(root, 'dist', 'preview', 'viewer-pdf.png'), viewerDelays);
   reader.close();
   console.log('PASS PDF in the viewer window');
   await click('[data-file="close"]');
@@ -326,7 +323,7 @@ async function run() {
   for (let i = 0; i < 100 && browser.webContents.getURL() !== base + '/two'; i++) await wait(50);
   assert.equal(browser.webContents.getURL(), base + '/two');
   await wait(300);
-  fs.writeFileSync(join(root, 'dist', 'preview', 'browser.png'), (await grab(browser.webContents)).toPNG());
+  await saveScreenshot(browser.webContents, join(root, 'dist', 'preview', 'browser.png'), viewerDelays);
   browser.close();
   server.close();
   console.log('PASS Ctrl+K Open web browser starts empty with the address field focused');

@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const assert = require('node:assert/strict');
 const { setTimeout: wait } = require('node:timers/promises');
+const { saveScreenshot } = require('./screenshot.cjs');
 const root = path.resolve(__dirname,'..');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(),'relay-ui-'));
 app.setPath('userData',profile);
@@ -66,7 +67,7 @@ async function smoke() {
   assert.equal(await run('document.querySelector("#popup [data-do=gatherGo]").textContent.trim()'),'Bring in 2 chats');
   await wait(200);
   fs.mkdirSync(path.join(root,'dist','preview'),{recursive:true});
-  fs.writeFileSync(path.join(root,'dist','preview','gather.png'),(await web.capturePage()).toPNG());
+  await saveScreenshot(web, path.join(root,'dist','preview','gather.png'));
   console.log('PASS · Settings → Bring everything in lists each assistant, folders and shortcuts');
 
   await run('document.querySelector("#popup [data-do=gatherGo]").click()');
@@ -118,7 +119,7 @@ async function smoke() {
   await until(row(uuid)+'.offsetParent===null','filter kept after a redraw');
   await wait(200);
   web.invalidate();
-  fs.writeFileSync(path.join(root,'dist','preview','chat-panel.png'),(await web.capturePage()).toPNG());
+  await saveScreenshot(web, path.join(root,'dist','preview','chat-panel.png'));
   console.log('PASS · right panel: Chats tab with source marks, sort by source, fold, filter, switch, Assistants tab');
 
   await web.sendInputEvent({type:'keyDown',keyCode:'K',modifiers:['control']});
@@ -176,7 +177,7 @@ async function smoke() {
   for(const u of [uuid,extra])await run('document.querySelector(\'#panelChats [data-do=panelPickOne][data-arg="'+u+'"]\').click()');
   await until('document.querySelector("#panelPicked")?.textContent==="2 selected"','two selected');
   web.invalidate();
-  fs.writeFileSync(path.join(root,'dist','preview','chat-select.png'),(await web.capturePage()).toPNG());
+  await saveScreenshot(web, path.join(root,'dist','preview','chat-select.png'));
   await run('act("panelDelete")');
   await until('document.querySelector("#popup [data-do=panelDeleteNow]")','confirm');
   assert.match(await run('document.querySelector("#popup").innerText'),/Delete 2 chats from Maxwell\?[\s\S]*will not be brought in again/);
