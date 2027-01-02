@@ -87,6 +87,8 @@ Get-ChildItem -LiteralPath $wheel -Directory -Filter '*.dist-info' |
 
 If the wheel or exact binary is unavailable, leave conversion and scoring disabled until the expected build is available. Keep the accompanying licenses. Review third-party redistribution terms before sharing a packaged build.
 
+For `web-generate-smoke` alone (1.2), the `pip install` step above with `--target .\dist\ffmpeg-wheel` is enough. Run it once in each fresh worktree. The offline test checks the binary against Maxwell's SHA-256 and copies it and the licenses into `dist\tools\gambit-media` if the converter is missing. Run `npm.cmd run smoke:all -- --source --filter web-generate` to test the source.
+
 ## Tests
 
 Run from the repository root. The Node suite uses synthetic requests, temporary workspaces and local loopback listeners. Some media and native test cases skip when their optional helpers are absent. `npm.cmd test` runs the same command.
