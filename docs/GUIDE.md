@@ -118,7 +118,9 @@ Also in **Settings**: **Start Maxwell in the notification area when you sign in 
 
 ### Spelling and Rewrite selection
 
-Maxwell underlines misspelled words in the message box and other text fields with the Windows spell checker, which works offline. Right-click an underlined word for up to six suggestions or **Add to dictionary**. Turn it off in **Settings → Check spelling as you type**.
+Click **Fix all spelling** below the message box to correct common English mistakes throughout your draft. It works offline, skips code in backticks, links and file paths, and leaves the message in the box for you to review. Press **Ctrl + Z** (**Cmd + Z** on Mac) once to undo all the fixes.
+
+For other words, right-click an underline for up to six suggestions or **Add to dictionary**. These suggestions use your system's spell checker, which has a separate dictionary from **Fix all spelling**. You can turn both features off under **Settings → Check spelling as you type**.
 
 Select text in the message box and right-click → **Rewrite selection** to fix spelling and grammar, make it shorter, clearer, more formal or friendlier, or translate it to English. The chat's assistant rewrites it in one read-only request, which counts as one send in Usage and never goes into the chat. You see the result, can edit it, and choose **Replace selection** or **Copy**.
 
