@@ -1206,6 +1206,23 @@ test('Settings saves Windows online speech as a voice engine and ignores unknown
   assert.equal(host.db.prefs.voiceEngine, 'online');
 });
 
+test('switching from online speech to either offline engine closes the current session immediately (1.3)', async t => {
+  const { cmd, host } = fixture(t);
+  const closed = [];
+  host.voice = { close: () => closed.push(host.db.prefs.voiceEngine) };
+  const choose = voiceEngine => cmd('prefs', { ...host.db.prefs, voiceEngine });
+  for (const engine of ['windows', 'moonshine']) {
+    await choose('online');
+    await choose('online');
+    await choose('unknown');
+    assert.deepEqual(closed, []);
+    await choose(engine);
+    assert.deepEqual(closed, ['online']);
+    assert.equal(host.db.prefs.voiceEngine, engine);
+    closed.length = 0;
+  }
+});
+
 test('bookmarks, tags and the export source work on any chat, even while it replies (0.91)', async t => {
   const { cmd, send, host } = fixture(t);
   await cmd('scan');

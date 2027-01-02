@@ -142,12 +142,14 @@ async function smoke() {
     // 1.3: Windows online speech is offered, saved, and the note and mic say it uses Microsoft's service.
     assert.deepEqual(await run('[...document.querySelectorAll("#voiceEngine option")].map(o=>o.value)'), ['windows', 'online', 'moonshine']);
     assert.match(await run('document.querySelector("#voiceModelNote").textContent'), /Windows online speech sends your voice to Microsoft/);
+    assert.match(await run('document.querySelector("#voiceModelNote").textContent'), /Win \+ H.*Maxwell saves no audio\. Dictated text is saved as a draft/);
     await run('document.querySelector("#voiceEngine").value="online";invoke("savePrefs")');
     for (let i = 0; i < 60 && host.db.prefs.voiceEngine !== 'online'; i++) await wait(50);
     assert.equal(host.db.prefs.voiceEngine, 'online');
     await run('invoke("prefs")');
     await until('document.querySelector("#voiceEngine")?.value==="online"', 'saved online choice');
     await until('(document.querySelector("#tools [data-do=voice]")?.title||"").includes("sends your voice to Microsoft")', 'mic tooltip names the online service');
+    assert.match(await run('document.querySelector("#tools [data-do=voice]").title'), /Maxwell saves no audio\. Dictated text is saved as a draft/);
     await run('document.querySelector("#voiceEngine").value="moonshine";invoke("savePrefs")');
     for (let i = 0; i < 60 && host.db.prefs.voiceEngine !== 'moonshine'; i++) await wait(50);
     assert.equal(host.db.prefs.voiceEngine, 'moonshine');

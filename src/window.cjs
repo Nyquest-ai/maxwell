@@ -59,7 +59,7 @@ async function createWindow(host, show = true, { hidden = false } = {}) {
   require('./file-window.cjs').attachFiles(win,host);
   // Voice input (0.40): Windows dictation on this PC; text comes back as 'voice' events.
   // 0.69: or offline Moonshine, when chosen in Settings (downloads its model on first use).
-  // 1.3: or Windows online speech (the recognizer behind Win + H), only when chosen.
+  // 1.3: or Windows online speech, only when chosen and supported by the helper.
   if(!host.voice){
     const voice=require('./voice.cjs'), emit=event=>host.push?.('voice',event);
     let moonshine=null;
@@ -159,8 +159,10 @@ async function createWindow(host, show = true, { hidden = false } = {}) {
           if (await require('electron').shell.openPath(dir)) throw Error('Windows could not open the Imports folder.');
           return { value: { dir } };
         }
-        // Local dev servers open in a preview window tied to the chat.
-        case 'voiceStart': return { value:host.voice.start() };
+        case 'voiceStart':
+          // A request queued just before closing to the tray can arrive after 'hide'.
+          if(show&&!win.isVisible())throw Error('Open Maxwell to use voice input.');
+          return { value:host.voice.start() };
         case 'voiceStop': return { value:host.voice.stop() };
         case 'voiceModel': {
           const model=require('./voice-model.cjs');
@@ -311,11 +313,14 @@ async function createWindow(host, show = true, { hidden = false } = {}) {
     else host.active?.abort();
   });
   if (show && host.dir) win.on('close', e => { if (!e.defaultPrevented) require('./window-state.cjs').save(host.dir, win); });
+  // A hidden or crashed window leaves no listening indicator or Stop button (1.3).
+  const cancelVoice=()=>{if(host.voice?.active?.())host.voice.close();};
+  win.on('hide',cancelVoice);
   win.on('closed', () => { ipcMain.removeHandler('relay');host.extensions?.close();host.voice?.close?.(); });
   require('./native.cjs').attachNative(win, host);
   host.mountGemini = require('./sites.cjs').attachSites(win,host);
-  web.on('render-process-gone',()=>{host.webJob?.abort();host.extensions?.close();});
-  web.on('did-start-navigation',event=>{if(event.isMainFrame&&!event.isSameDocument){host.webJob?.abort();if(host.voice?.active?.())host.voice.close();}});
+  web.on('render-process-gone',()=>{cancelVoice();host.webJob?.abort();host.extensions?.close();});
+  web.on('did-start-navigation',event=>{if(event.isMainFrame&&!event.isSameDocument){cancelVoice();host.webJob?.abort();}});
   await win.loadFile(path.join(__dirname,'index.html'));
   if (show && !hidden) { if (place.maximized) win.maximize(); win.show(); }
   return win;

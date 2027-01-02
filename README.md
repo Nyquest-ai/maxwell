@@ -70,7 +70,7 @@ No project is needed, and Maxwell remembers your team. See [Projects and swarms]
 - **Console** (**Ctrl + `**): a shell in the chat's project folder (PowerShell on Windows, your login shell on macOS and Linux). Select output and add it to your message.
 - **Web browser** (**Ctrl + K** → *Open web browser*): an address bar, back and forward, search and developer tools (**F12**), in a private session cleared when Maxwell closes.
 - **Preview**: open your local dev server from a reply, attach a screenshot of it, and add its console errors to your message.
-- **Voice input**: speak instead of typing, recognized on your computer by Windows dictation or, for English, by the offline Moonshine model (the engine on macOS and Linux).
+- **[Voice input](SETUP.md#voice-input)** works offline with Windows dictation (the default on Windows) or Moonshine (English only, also on macOS and Linux). **Windows online speech** sends your voice to Microsoft and is unavailable in current builds.
 - **Maths and diagrams**: formulas and Mermaid diagrams are drawn in replies.
 
 ## Make it yours
@@ -172,6 +172,7 @@ Your chats, settings and keys are stored on your computer in one encrypted profi
 Maxwell sends no telemetry, analytics or crash reports to its authors. It transfers information to other networked systems only when you ask it to:
 
 - Messages, attached files and pictures go to the provider you choose for that chat: a coding CLI (Codex, Claude Code, Antigravity, Grok Build, OpenCode) or an API service you connected. OpenCode sends them on to the model providers you signed in to there. Their privacy policies apply to what they receive.
+- Windows dictation and Moonshine process speech on your computer. **Windows online speech** sends your voice to Microsoft and requires **Online speech recognition** in Windows. [Maxwell's current Windows builds](SETUP.md#windows-online-speech-13) lack the package identity this option needs. Maxwell saves no audio. It saves dictated text as a draft, just like typed text.
 - Services you set up yourself: usage and model lists from connected providers, Telegram approvals, Google Colab, scheduled tasks and websites you open in Maxwell.
 - Installs you start: WinGet packages on Windows and optional tools, and ACP agents from the ACP Registry (the list from `cdn.agentclientprotocol.com`; a download is checked against the registry's SHA-256).
 - Models you choose, each downloaded once and checked against a fixed SHA-256: the Moonshine voice model from Hugging Face, and a second OCR language from jsDelivr (`cdn.jsdelivr.net`).

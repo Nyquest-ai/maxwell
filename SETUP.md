@@ -142,27 +142,29 @@ Run only the checks for accounts you intend to contact. `test/installed.cjs --re
 
 ## Voice input
 
-Click the microphone next to the message box or press **Ctrl + Shift + Space**, then speak and pause. Maxwell uses Windows' built-in offline speech recognition (System.Speech), so it needs no download or account and no audio leaves your PC.
+Click the microphone next to the message box or press **Ctrl + Shift + Space**, then speak and pause. Maxwell saves no audio. It saves dictated text as a draft, just like typed text.
+
+### Windows dictation (default, offline)
+
+Windows dictation uses the built-in desktop recognizer (`System.Speech`). It processes speech on your PC and needs no account.
 
 - **No recognizer for your language:** add a speech language in Windows **Settings → Time & language → Speech** (or **Language & region**), then try again. Maxwell uses the recognizer for your Windows language, or the first one installed.
 - **No microphone, or it is blocked:** check Windows **Settings → Privacy & security → Microphone** and turn on **Let desktop apps access your microphone**.
-- **Accuracy:** this recognizer is the older Windows desktop engine. Speak clearly in short phrases. For better accuracy, choose **Windows online speech** (below) or **Moonshine**, or use Windows voice typing (**Win + H**) in the message box.
+- Speak clearly in short phrases.
 - Say "comma", "question mark", "exclamation point", "full stop", "new line" or "new paragraph" for punctuation.
 
 ### Windows online speech (1.3)
 
-Choose **Settings → Voice input → Windows online speech** to use the same recognizer as Windows voice typing. It is more accurate and adds punctuation itself, but **your voice is sent to Microsoft's speech service** to be recognized. Maxwell still saves no audio and no text until it is in your message box.
+**Settings → Voice input → Windows online speech** requires a Windows package identity for the WinRT speech recognizer. Maxwell's current ZIP and NSIS installer builds lack that identity, so the recognizer cannot start. To use Windows voice typing, click in the message box and press **Win + H**.
 
-- It needs **Online speech recognition** turned on in Windows **Settings → Privacy & security → Speech**. If it is off, Maxwell says so and does not start.
-- It needs an internet connection. It uses your Windows language if Windows supports it for dictation, otherwise Windows' speech language.
-- There is no audio level on the chip with this engine; the words appear as you speak.
+**Windows online speech sends your voice to Microsoft.** It requires an internet connection and **Online speech recognition** turned on in Windows **Settings → Privacy & security → Speech**.
 
 ### Moonshine (offline, English)
 
-For better accuracy without an online service, choose **Settings → Voice input → Moonshine**. It recognizes English only, entirely on this PC.
+Choose **Settings → Voice input → Moonshine** to recognize English on this PC.
 
 - **First use downloads the model once:** about 44 MB from a fixed version on Hugging Face (Moonshine v2 tiny English, MIT). The chip shows the progress. Maxwell checks every file's size and SHA-256 and deletes any file that does not match. It is kept in your profile's `voice-models` folder; **Remove it** in Settings deletes it.
-- **How it works:** a hidden Maxwell page opens the microphone with audio permission only, and a separate background process turns each phrase into text with the bundled sherpa-onnx engine and Silero voice detection. Audio is never saved or sent anywhere; the process ends when you stop.
+- A hidden Maxwell page opens the microphone with audio permission only. A separate process turns each phrase into text on your PC with the bundled sherpa-onnx engine and Silero voice detection. The process ends when you stop.
 - **Text appears after each pause,** not word by word. Phrases are cut at 20 seconds.
 - Stopping turns the microphone off at once and still writes the phrase you were saying.
 - Windows dictation stays the default and is still needed for other languages.

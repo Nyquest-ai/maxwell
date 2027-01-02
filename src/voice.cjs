@@ -1,8 +1,7 @@
 'use strict';
-// Voice input (0.40). Windows' own offline dictation (System.Speech) runs in a
-// Windows PowerShell child process with a fixed script. Audio stays on this PC
-// and is never saved; only recognized text comes back, as JSON lines. One
-// session at a time. It stops when asked, after a long silence or a time limit.
+// Voice input (0.40). Windows dictation uses System.Speech on this PC by
+// default. Both Windows engines run a fixed script in Windows PowerShell and
+// return JSON lines. Maxwell saves the draft, never the audio.
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 
@@ -53,61 +52,45 @@ while ($true) {
 }
 `;
 
-// Windows online speech (1.3): the WinRT recognizer that Windows voice typing
-// uses. It is more accurate than System.Speech, but Microsoft's service hears
-// the audio, so it only runs when chosen in Settings and when Windows' own
-// online speech recognition setting is on (Windows refuses it otherwise; the
-// registry check just gives a clearer message before trying). It cannot read a
-// WAV file, so there is no GAMBIT_VOICE_WAV here. WinRT async calls are waited
-// on through AsTask, which Windows PowerShell 5.1 has no syntax for.
-// Passed as -Command like SCRIPT, so it has no double quotes (or backticks).
-const ONLINE_SCRIPT = String.raw`
-$ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = [Text.Encoding]::UTF8
-function Say($o) { [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress)); [Console]::Out.Flush() }
-try {
-  Add-Type -AssemblyName System.Runtime.WindowsRuntime
-  $null = [Windows.Media.SpeechRecognition.SpeechRecognizer, Windows.Media.SpeechRecognition, ContentType = WindowsRuntime]
-  $null = [Windows.Globalization.Language, Windows.Globalization, ContentType = WindowsRuntime]
-} catch { Say @{ type = 'error'; code = 'NO_SPEECH' }; exit 3 }
-$privacy = Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy' -Name HasAccepted -ErrorAction SilentlyContinue
-if (-not $privacy -or $privacy.HasAccepted -ne 1) { Say @{ type = 'error'; code = 'NO_ONLINE' }; exit 3 }
-$asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 }
-$opTask = $asTask | Where-Object { $_.GetParameters()[0].ParameterType.Name -like 'IAsyncOperation*' } | Select-Object -First 1
-$actTask = $asTask | Where-Object { $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' } | Select-Object -First 1
-function Await($op, [Type]$type) { $t = $opTask.MakeGenericMethod($type).Invoke($null, @($op)); $t.Wait() | Out-Null; $t.Result }
-function Done($action) { $t = $actTask.Invoke($null, @($action)); $t.Wait() | Out-Null }
-# Privacy policy not accepted (0x80045509), access denied (0x80070005), no capture device (0xC00DABE0).
-# detail is for tests and diagnosis; Maxwell shows only the message for the code.
-function Fail($err, $exit) {
-  $x = $err.Exception; while ($x.InnerException) { $x = $x.InnerException }
-  $code = switch ($x.HResult) { -2147199735 { 'NO_ONLINE' } -2147024891 { 'NO_MIC' } -1072845856 { 'NO_MIC' } default { 'FAILED' } }
-  Say @{ type = 'error'; code = $code; detail = ('{0:X8} {1}' -f $x.HResult, $x.Message) }; exit $exit
+// WinRT dictation (1.3) streams microphone audio to Microsoft. Only the
+// process calling WinRT can check its package identity. An Electron archive
+// or a Windows installer alone does not give powershell.exe that identity.
+// Keep the native calls separate so tests can exercise the session without
+// loading a recognizer. WinRT cannot take a WAV file instead of the microphone.
+const ONLINE_NATIVE = String.raw`
+function Get-SpeechPackage {
+  [Windows.ApplicationModel.Package, Windows.ApplicationModel, ContentType = WindowsRuntime]::Current
 }
-$langs = @([Windows.Media.SpeechRecognition.SpeechRecognizer]::SupportedTopicLanguages)
-$want = $env:GAMBIT_CULTURE
-$lang = $langs | Where-Object { $_.LanguageTag -eq $want } | Select-Object -First 1
-if (-not $lang) { $lang = $langs | Where-Object { $_.LanguageTag.Split('-')[0] -eq $want.Split('-')[0] } | Select-Object -First 1 }
-if (-not $lang) { $lang = [Windows.Media.SpeechRecognition.SpeechRecognizer]::SystemSpeechLanguage }
-if (-not $lang) { Say @{ type = 'error'; code = 'NO_RECOGNIZER' }; exit 3 }
-try {
+function New-Recognizer {
+  try {
+    Add-Type -AssemblyName System.Runtime.WindowsRuntime
+    $null = [Windows.Media.SpeechRecognition.SpeechRecognizer, Windows.Media.SpeechRecognition, ContentType = WindowsRuntime]
+    $null = [Windows.Globalization.Language, Windows.Globalization, ContentType = WindowsRuntime]
+  } catch { Say @{ type = 'error'; code = 'NO_SPEECH' }; exit 3 }
+  $langs = @([Windows.Media.SpeechRecognition.SpeechRecognizer]::SupportedTopicLanguages)
+  $want = $env:GAMBIT_CULTURE
+  $lang = $langs | Where-Object { $_.LanguageTag -eq $want } | Select-Object -First 1
+  if (-not $lang) { $lang = $langs | Where-Object { $_.LanguageTag.Split('-')[0] -eq $want.Split('-')[0] } | Select-Object -First 1 }
+  if (-not $lang) { $lang = [Windows.Media.SpeechRecognition.SpeechRecognizer]::SystemSpeechLanguage }
+  if (-not $lang) { Say @{ type = 'error'; code = 'NO_RECOGNIZER' }; exit 3 }
   $rec = New-Object Windows.Media.SpeechRecognition.SpeechRecognizer($lang)
-  # No constraints means the predefined dictation grammar; PowerShell cannot call Add on the WinRT list anyway.
-  $compiled = Await ($rec.CompileConstraintsAsync()) ([Windows.Media.SpeechRecognition.SpeechRecognitionCompilationResult])
-} catch { Fail $_ 3 }
-switch ([string]$compiled.Status) {
-  'Success' { }
-  'TopicLanguageNotSupported' { Say @{ type = 'error'; code = 'NO_RECOGNIZER' }; exit 3 }
-  'NetworkFailure' { Say @{ type = 'error'; code = 'NO_NETWORK' }; exit 3 }
-  default { Say @{ type = 'error'; code = 'FAILED'; detail = [string]$compiled.Status }; exit 3 }
+  # PowerShell 5.1 needs AsTask to wait for WinRT. No constraints means dictation.
+  $asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 }
+  $opTask = $asTask | Where-Object { $_.GetParameters()[0].ParameterType.Name -like 'IAsyncOperation*' -and $_.GetGenericArguments().Count -eq 1 }
+  $script:actTask = $asTask | Where-Object { $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' }
+  $task = $opTask.MakeGenericMethod([Windows.Media.SpeechRecognition.SpeechRecognitionCompilationResult]).Invoke($null, @($rec.CompileConstraintsAsync()))
+  $task.Wait()
+  switch ([string]$task.Result.Status) {
+    'Success' { return $rec }
+    'TopicLanguageNotSupported' { Say @{ type = 'error'; code = 'NO_RECOGNIZER' }; exit 3 }
+    'NetworkFailure' { Say @{ type = 'error'; code = 'NO_NETWORK' }; exit 3 }
+    default { Say @{ type = 'error'; code = 'FAILED' }; exit 3 }
+  }
 }
-$session = $rec.ContinuousRecognitionSession
-# Maxwell times out silence itself (90 s), so Windows' own shorter default must not end the session first.
-$session.AutoStopSilenceTimeout = [TimeSpan]::FromMinutes(11)
+function Done($action) { $actTask.Invoke($null, @($action)).Wait() }
 # Windows PowerShell cannot subscribe to WinRT events, and a script block
 # handler would run on a WinRT thread with no runspace. So each handler is a
 # compiled expression that only queues its arguments; the loop below reads them.
-$queue = New-Object 'System.Collections.Concurrent.ConcurrentQueue[object]'
 function Hook($target, $name, $tag) {
   $X = [System.Linq.Expressions.Expression]
   $ev = $target.GetType().GetEvent($name)
@@ -122,15 +105,44 @@ function Hook($target, $name, $tag) {
   $remove = $X::Lambda([System.Action[object]].GetGenericTypeDefinition().MakeGenericType($Token), $X::Call($X::Constant($target), $ev.GetRemoveMethod(), [System.Linq.Expressions.Expression[]]@($k)), [System.Linq.Expressions.ParameterExpression[]]@($k)).Compile()
   [System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeMarshal].GetMethod('AddEventHandler').MakeGenericMethod($T).Invoke($null, @($add, $remove, $handler)) | Out-Null
 }
+`;
+
+const ONLINE_SESSION = String.raw`
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+function Say($o) { [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress)); [Console]::Out.Flush() }
+function Fail($err, $exit) {
+  $x = $err.Exception; while ($x.InnerException) { $x = $x.InnerException }
+  $code = switch ($x.HResult) {
+    0x80073D54 { 'NO_PACKAGE' }
+    0x80045509 { 'NO_ONLINE' }
+    0x80070005 { 'NO_MIC' }
+    0xC00DABE0 { 'NO_MIC' }
+    default { 'FAILED' }
+  }
+  Say @{ type = 'error'; code = $code }; exit $exit
+}
+# Stopping or losing the parent during setup must never open the microphone.
+$buffer = New-Object byte[] 64
+$stdin = [Console]::OpenStandardInput().ReadAsync($buffer, 0, 64)
 try {
+  if (-not (Get-SpeechPackage)) { Say @{ type = 'error'; code = 'NO_PACKAGE' }; exit 3 }
+} catch { Fail $_ 3 }
+$privacy = Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy' -Name HasAccepted -ErrorAction SilentlyContinue
+if (-not $privacy -or $privacy.HasAccepted -ne 1) { Say @{ type = 'error'; code = 'NO_ONLINE' }; exit 3 }
+try {
+  $rec = New-Recognizer
+  $session = $rec.ContinuousRecognitionSession
+  # Let Maxwell enforce its own silence and session limits.
+  $session.AutoStopSilenceTimeout = [TimeSpan]::FromMinutes(11)
+  $queue = New-Object 'System.Collections.Concurrent.ConcurrentQueue[object]'
   Hook $session 'ResultGenerated' 'rec'
   Hook $rec 'HypothesisGenerated' 'hyp'
   Hook $session 'Completed' 'done'
 } catch { Fail $_ 3 }
+if ($stdin.IsCompleted) { Say @{ type = 'end' }; exit 0 }
 try { Done ($session.StartAsync()) } catch { Fail $_ 4 }
-Say @{ type = 'ready'; culture = $rec.CurrentLanguage.LanguageTag }
-$buffer = New-Object byte[] 64
-$stdin = [Console]::OpenStandardInput().ReadAsync($buffer, 0, 64)
+if (-not $stdin.IsCompleted) { Say @{ type = 'ready'; culture = $rec.CurrentLanguage.LanguageTag } }
 $stopping = $false
 $item = $null
 while ($true) {
@@ -140,24 +152,28 @@ while ($true) {
   $args2 = $item[1]
   switch ($item[0]) {
     'rec' { $r = $args2.Result; if ([string]$r.Confidence -ne 'Rejected') { Say @{ type = 'text'; text = $r.Text } } }
-    'hyp' { Say @{ type = 'partial'; text = $args2.Hypothesis.Text } }
+    'hyp' { if (-not $stopping) { Say @{ type = 'partial'; text = $args2.Hypothesis.Text } } }
     'done' {
       switch ([string]$args2.Status) {
         'NetworkFailure' { Say @{ type = 'error'; code = 'NO_NETWORK' }; exit 5 }
         'MicrophoneUnavailable' { Say @{ type = 'error'; code = 'NO_MIC' }; exit 5 }
-        'AudioQualityFailure' { Say @{ type = 'error'; code = 'FAILED'; detail = 'AudioQualityFailure' }; exit 5 }
-        'Unknown' { Say @{ type = 'error'; code = 'FAILED'; detail = 'Unknown' }; exit 5 }
+        'Success' { }
+        'TimeoutExceeded' { }
+        'UserCanceled' { }
+        default { Say @{ type = 'error'; code = 'FAILED' }; exit 5 }
       }
       Say @{ type = 'end' }; exit 0
     }
   }
 }
 `;
+const ONLINE_SCRIPT = ONLINE_NATIVE + ONLINE_SESSION;
 
 const MESSAGES = {
   NO_SPEECH: 'Windows speech recognition is not available on this PC.',
   NO_RECOGNIZER: 'Windows has no speech recognizer for your language. Add one in Windows Settings → Time & language → Speech, or use Windows voice typing (Win + H).',
   NO_MIC: 'No microphone is available, or Windows blocked it. Check Windows Settings → Privacy & security → Microphone, and allow desktop apps.',
+  NO_PACKAGE: 'This version of Maxwell can’t start Windows online speech directly. Press Win + H in the message box, or choose Windows dictation in Settings.',
   NO_ONLINE: 'Windows online speech is turned off. Turn on Online speech recognition in Windows Settings → Privacy & security → Speech, or choose Windows dictation in Maxwell Settings.',
   NO_NETWORK: 'Windows online speech could not reach Microsoft\'s speech service. Check your internet connection, or choose Windows dictation in Maxwell Settings.',
   FAILED: 'Voice input stopped unexpectedly. Windows voice typing (Win + H) also works in the message box.'
@@ -181,11 +197,10 @@ function windowsCulture() {
 // One session at a time. emit(event) receives {type:'state'|'text'|'partial'|'level'|'error', ...}.
 // script (1.3): SCRIPT for Windows dictation, ONLINE_SCRIPT for Windows online speech.
 function createVoice({ emit, run = spawn, now = () => Date.now(), env = process.env, culture = windowsCulture, script = SCRIPT } = {}) {
-  let child = null, timer = null, started = 0, heard = 0, ended = false;
+  let child = null, timer = null, started = 0, heard = 0, ready = false, stopping = false;
   const send = event => { try { emit(event); } catch {} };
   function finish(error) {
-    if (ended) return;
-    ended = true;
+    if (!child) return;
     clearInterval(timer);
     timer = null;
     const was = child;
@@ -201,33 +216,40 @@ function createVoice({ emit, run = spawn, now = () => Date.now(), env = process.
     const exe = path.join(SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
     const childEnv = { SystemRoot, GAMBIT_CULTURE: tag, ...(options.wav && script === SCRIPT && { GAMBIT_VOICE_WAV: options.wav }) };
     for (const key of ['windir', 'TEMP', 'TMP', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'PSModulePath']) if (env[key]) childEnv[key] = env[key];
-    ended = false;
+    ready = stopping = false;
     started = heard = now();
     child = run(exe, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, shell: false, env: childEnv, stdio: ['pipe', 'pipe', 'pipe'] });
     const mine = child;
-    let buffer = '', failed = '';
+    let buffer = '';
     mine.stdout.setEncoding?.('utf8');
     mine.stdout.on('data', chunk => {
+      // A closed helper can still have words in the pipe. Never put them in a new draft.
+      if (child !== mine) return;
       buffer += chunk;
       if (buffer.length > 1_000_000) buffer = buffer.slice(-100_000);
       let at;
-      while ((at = buffer.indexOf('\n')) >= 0) {
+      while (child === mine && (at = buffer.indexOf('\n')) >= 0) {
         const line = buffer.slice(0, at).trim();
         buffer = buffer.slice(at + 1);
         if (!line.startsWith('{')) continue;
         let event;
         try { event = JSON.parse(line); } catch { continue; }
-        if (event.type === 'ready') send({ type: 'state', listening: true, culture: String(event.culture || tag).slice(0, 20) });
+        if (event.type === 'ready' && !stopping) {
+          ready = true;
+          send({ type: 'state', listening: true, culture: String(event.culture || tag).slice(0, 20) });
+        }
         else if (event.type === 'text') { const text = tidy(event.text); heard = now(); if (text) send({ type: 'text', text }); }
-        else if (event.type === 'partial') { heard = now(); send({ type: 'partial', text: String(event.text || '').slice(0, 300) }); }
+        else if (event.type === 'partial' && !stopping) { heard = now(); send({ type: 'partial', text: String(event.text || '').slice(0, 300) }); }
         else if (event.type === 'level') send({ type: 'level', level: Math.max(0, Math.min(100, Number(event.level) || 0)) });
-        else if (event.type === 'error') failed = Object.hasOwn(MESSAGES, event.code) ? event.code : 'FAILED';
-        else if (event.type === 'end') { if (child === mine) finish(); }
+        else if (event.type === 'error') finish(Object.hasOwn(MESSAGES, event.code) ? event.code : 'FAILED');
+        else if (event.type === 'end') finish();
       }
     });
     mine.stderr?.on('data', () => {});
+    mine.stdin.on?.('error', () => { if (child === mine) finish(); });
     mine.on('error', () => { if (child === mine) finish('FAILED'); });
-    mine.on('exit', code => { if (child === mine) finish(failed || (code ? 'FAILED' : '')); });
+    // stdout can still contain the final phrase or refusal when 'exit' fires.
+    mine.on('close', code => { if (child === mine) finish(code ? 'FAILED' : ''); });
     timer = setInterval(() => {
       const t = now();
       if (t - heard > SILENCE_MS || t - started > LIMIT_MS) stop();
@@ -238,10 +260,15 @@ function createVoice({ emit, run = spawn, now = () => Date.now(), env = process.
   }
   function stop() {
     const mine = child;
-    if (!mine) return { listening: false };
-    // Finish the phrase in progress, then make sure it ends.
-    try { mine.stdin.end('stop\n'); } catch {}
-    setTimeout(() => { if (child === mine) finish(); }, 2500).unref?.();
+    if (!mine || stopping) return { listening: false };
+    stopping = true;
+    // During online setup there's no phrase to finish. Don't give StartAsync
+    // another 2.5 seconds to open the microphone after the user cancels (1.3).
+    if (!ready && script === ONLINE_SCRIPT) finish();
+    else {
+      try { mine.stdin.end('stop\n'); } catch { finish(); }
+      setTimeout(() => { if (child === mine) finish(); }, 2500).unref?.();
+    }
     return { listening: false };
   }
   return { start, stop, active: () => !!child, close: () => { if (child) finish(); } };
@@ -266,4 +293,4 @@ function createVoiceChoice({ windows, moonshine, online, choice, onlyMoonshine =
   };
 }
 
-module.exports = { createVoice, createVoiceChoice, tidy, windowsCulture, MESSAGES, SCRIPT, ONLINE_SCRIPT };
+module.exports = { createVoice, createVoiceChoice, tidy, windowsCulture, MESSAGES, SCRIPT, ONLINE_SCRIPT, ONLINE_SESSION };

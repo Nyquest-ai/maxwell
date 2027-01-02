@@ -29,7 +29,7 @@ async function smoke() {
   const calls=[];
   let listening=false;
   const emit=event=>host.push('voice',event);
-  host.voice={active:()=>listening,close(){calls.push('close');listening=false;},
+  host.voice={active:()=>listening,close(){calls.push('close');if(listening)emit({type:'state',listening:false});listening=false;},
     start(){calls.push('start');listening=true;setTimeout(()=>emit({type:'state',listening:true,culture:'en-US'}),50);return {listening:true};},
     stop(){calls.push('stop');listening=false;setTimeout(()=>emit({type:'state',listening:false}),50);return {listening:false};}};
   const win=await createWindow(host,false);
@@ -112,10 +112,29 @@ async function smoke() {
   await web.sendInputEvent({type:'keyDown',keyCode:'Escape'});
   console.log('PASS · voice works while a reply runs, and Ctrl+K lists it');
 
+  // Simulate the tray and a renderer crash with the same off-screen window.
+  // Neither event closes the BrowserWindow, so 'closed' alone would leak capture (1.3).
+  assert.deepEqual(calls,['start','stop']);
+  const startVoice=async()=>{
+    await run('document.querySelector("#tools [data-do=voice]").click()');
+    await until('document.querySelector("#voiceHeard")?.textContent.startsWith("Listening")');
+    assert.equal(listening,true);
+  };
+  await startVoice();
+  win.emit('hide');
+  assert.equal(listening,false);
+  await until('!document.querySelector(".voiceChip")');
+  assert.deepEqual(calls,['start','stop','start','close']);
+  await startVoice();
+  web.emit('render-process-gone',{}, {reason:'crashed'});
+  assert.equal(listening,false);
+  assert.deepEqual(calls,['start','stop','start','close','start','close']);
+  console.log('PASS · hiding the window and losing the renderer both cancel voice input');
+
   assert.deepEqual(errors,[]);
   console.log('PASS · no renderer errors');
   win.close();
   await wait(100);
-  assert.deepEqual(calls,['start','stop','close']);
+  assert.deepEqual(calls,['start','stop','start','close','start','close','close']);
 }
 app.whenReady().then(smoke).then(()=>app.exit(0)).catch(e=>{console.error(e);app.exit(1);});
