@@ -103,6 +103,19 @@ const TARGET = ref => `(() => {
     field: el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable || (el.tagName === 'INPUT' && !/^(button|submit|reset|checkbox|radio|file|image)$/i.test(el.type)) };
 })()`;
 
+// Before typing: focus the field and select what is in it, so the typed text replaces it.
+// Done here and awaited, not with webContents.selectAll()/delete(): those are not awaited
+// and travel apart from insertText, so on macOS a late delete could empty the field after
+// the text went in, and Enter then sent an empty form.
+const SELECT = ref => `(() => {
+  const el = (window.__maxwellRefs || [])[${Number(ref) - 1}];
+  if (!el || !el.isConnected) return false;
+  el.focus();
+  if (el.isContentEditable) { const range = document.createRange(); range.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(range); }
+  else if (typeof el.select === 'function') el.select();
+  return true;
+})()`;
+
 // After typing: the field's text, or set it the way a page script would when Windows
 // typing did not reach it (a window without focus), with the events pages listen for.
 const FILL = (ref, text) => `(() => {
@@ -416,8 +429,8 @@ function createAgentBrowser({ electron, parent, push = () => {}, busy = () => fa
       if (!t.field) throw Error('Element ' + ref + ' is not a text field.');
       mouse(w, t.x, t.y);
       await new Promise(r => setTimeout(r, 120));
-      w.selectAll();
-      w.delete();
+      await w.executeJavaScriptInIsolatedWorld(999, [{ code: SELECT(ref) }]);
+      // Typed text replaces the selection; with nothing to type, FILL empties the field.
       if (text) await w.insertText(text);
       await w.executeJavaScriptInIsolatedWorld(999, [{ code: FILL(ref, text) }]);
       if (submit) {

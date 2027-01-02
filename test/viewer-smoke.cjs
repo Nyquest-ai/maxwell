@@ -288,6 +288,11 @@ async function run() {
   await go('javascript:alert(1)');
   await barUntil('document.getElementById("lock").textContent==="Type a web address or search words"', 'other schemes refused');
   assert.equal(view.getURL(), base + '/');
+  // A later update from the same page (here its title) leaves the message in place.
+  await view.executeJavaScript('document.title="Renamed"');
+  await barUntil(() => link.getTitle().startsWith('Renamed'), 'title update');
+  await wait(300);
+  assert.equal(await barJs('document.getElementById("lock").textContent'), 'Type a web address or search words', 'the refusal stays until the address changes');
   // The bar has only its two calls; the page has no preload at all.
   assert.equal(await barJs('typeof require + typeof process + typeof window.webBar.call'), 'undefinedundefinedfunction');
   assert.equal(await view.executeJavaScript('typeof window.webBar'), 'undefined');

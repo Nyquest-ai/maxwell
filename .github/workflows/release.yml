@@ -3,8 +3,8 @@ name: Release
 # Builds, tests and publishes a Maxwell release from a pushed v* tag (0.70.0): the
 # Windows Setup and, since 1.0, the Linux .deb and .tar.gz and the macOS .dmg files from
 # their own jobs (macOS through mac.yml, once on Intel and once on Apple silicon). A pushed
-# tag publishes only when Windows, Linux and the Intel Mac pass and the Apple silicon Mac
-# has not failed.
+# tag publishes when Windows, Linux and the Intel Mac pass; the Apple silicon disk image is
+# added to that release when its own job passes, however long GitHub takes to find a runner.
 # Run it by hand (Actions → Release → Run workflow) for a dry run that builds
 # and uploads the installer as a workflow artifact without publishing.
 #
@@ -334,9 +334,8 @@ jobs:
       arch: x64
 
   mac-arm:
-    # macOS on Apple silicon (1.0): added to a release when it passes. GitHub's arm64 Macs are
-    # often unavailable; a job no runner takes is cancelled and does not hold up the release,
-    # but one that runs and fails does (see publish).
+    # macOS on Apple silicon (1.0): added to the published release when it passes (publish-mac-arm).
+    # GitHub's arm64 Macs are often busy for a while, so the release does not wait for this job.
     if: github.event_name != 'workflow_dispatch' || contains(inputs.systems, 'mac-arm')
     uses: ./.github/workflows/mac.yml
     permissions:
@@ -347,13 +346,45 @@ jobs:
 
   publish:
     # Only a pushed tag publishes; a dry run stops after the build. Windows, Linux and the Intel
-    # Mac must pass. The Apple silicon Mac must not fail: when it passes its disk image is added,
-    # and when no GitHub runner took it (cancelled) the release goes out without it.
-    if: >-
-      always() && github.event_name == 'push' && github.ref_type == 'tag' &&
-      needs.build.result == 'success' && needs.linux.result == 'success' &&
-      needs.mac.result == 'success' && needs.mac-arm.result != 'failure'
-    needs: [build, linux, mac, mac-arm]
+    # Mac must pass. It does not wait for the Apple silicon Mac: until 1.2.0 it did, so a release
+    # sat unpublished while GitHub had no arm64 runner free, and the job had to be cancelled by hand.
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [build, linux, mac]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: maxwell-setup-${{ needs.build.outputs.version }}
+          path: dist/release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: maxwell-linux-${{ needs.build.outputs.version }}
+          path: dist/release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: maxwell-mac-x64-${{ needs.build.outputs.version }}
+          path: dist/release
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node tools/publish-release.cjs ${{ needs.build.outputs.version }}
+
+  publish-mac-arm:
+    # The Apple silicon disk image, added to the release publish made once its job passes.
+    # publish-release.cjs checks that every file already on the release is this run's own
+    # build and uploads only what is missing. If the arm64 job fails, this run fails and the
+    # release stays without the Apple silicon disk image.
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [build, publish, mac-arm]
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:
@@ -378,14 +409,10 @@ jobs:
           name: maxwell-mac-x64-${{ needs.build.outputs.version }}
           path: dist/release
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        if: needs.mac-arm.result == 'success'
         with:
           name: maxwell-mac-arm64-${{ needs.build.outputs.version }}
           path: dist/release
-      - name: Without the Apple silicon disk image
-        if: needs.mac-arm.result != 'success'
-        run: echo "::warning::No GitHub Apple silicon runner took the macOS arm64 job, so this release has only the Intel disk image."
-      - name: Publish the GitHub Release
+      - name: Add the Apple silicon disk image to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node tools/publish-release.cjs ${{ needs.build.outputs.version }}
