@@ -88,6 +88,7 @@ const extra = {
   '1.2.0': 'Live check: the first real update from 0.47.0 to the next release and more. ',
   '1.2.1': 'Raise test coverage of src/gemini-page.cjs (38.3% of 665 lines) and more. ',
   '1.2.2': 'Raise test coverage of src/film-mix.cjs (20.9% of 277 lines) and more. ',
+  '1.3.0': 'From the plan: a composer Swarm button (the sidebar button, Ctrl+G, `/swarm` and Ctrl+K cover it) and more. ',
   '0.79.0': 'The Maxwell folder, with shared context for every assistant. ',
   '0.78.0': 'Updates come from the current Maxwell repository. ',
   '0.77.0': 'Codex can edit projects again on Windows, and Easy Swarm checks itself. ',
