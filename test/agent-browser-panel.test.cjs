@@ -38,6 +38,7 @@ function fakeElectron({ target = { x: 10, y: 20, field: true } } = {}) {
     }
     async executeJavaScriptInIsolatedWorld(world, [{ code }]) {
       this.scripts.push(code);
+      if (/typeof el\.select === 'function'/.test(code)) { this.input.push('select in page'); return true; }
       if (/scrollBy/.test(code)) return undefined;
       if (code === CLEAR || code === CANCEL) return undefined;
       if (isTarget(code)) return this.nextTarget;
@@ -47,7 +48,7 @@ function fakeElectron({ target = { x: 10, y: 20, field: true } } = {}) {
     sendInputEvent(e) { this.input.push(e.type); }
     selectAll() { this.input.push('selectAll'); }
     delete() { this.input.push('delete'); }
-    async insertText(t) { this.typed.push(t); }
+    async insertText(t) { this.typed.push(t); this.input.push('insertText'); }
     reload() { this.reloaded = true; }
     invalidate() { this.invalidated = (this.invalidated || 0) + 1; }
     async capturePage() { return this.shots.length ? this.shots.shift() : null; }
@@ -186,7 +187,9 @@ test('click, type, scroll and back act on the page; password fields and bad numb
   w.input.length = 0;
   await browser.type(2, 'zebra', true);
   assert.deepEqual(w.typed, ['zebra']);
-  assert.deepEqual(w.input, ['mouseMove', 'mouseDown', 'mouseUp', 'selectAll', 'delete', 'keyDown', 'char', 'keyUp']);
+  // The field's text is selected in the page, awaited, and the typed text replaces it. No
+  // webContents.selectAll()/delete(): a late delete emptied the field before Enter on macOS.
+  assert.deepEqual(w.input, ['mouseMove', 'mouseDown', 'mouseUp', 'select in page', 'insertText', 'keyDown', 'char', 'keyUp']);
   await browser.scroll('up');
   assert.match(w.scripts.find(s => s.includes('scrollBy')), /-1\*/);
   await browser.open('http://localhost/two');

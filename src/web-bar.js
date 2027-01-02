@@ -6,8 +6,13 @@
   const panel = location.hash === '#console';
   const call = (op, data) => window.webBar.call(op, data).catch(() => ({}));
   let state = {}, editing = false, filter = 'all', entries = [];
+  // Keep the refusal visible until the user edits the field or the page changes.
+  let notice = null;
 
   function draw(next) {
+    // Go can reply before the bar catches up. Keep the message through updates
+    // for the URL still on display and the one already open in the viewer (1.2).
+    if (notice && next && next.url !== state.url && next.url !== notice.url) notice = null;
     state = next || state;
     $('back').disabled = !state.canBack;
     $('forward').disabled = !state.canForward;
@@ -16,8 +21,8 @@
     $('reload').setAttribute('aria-label', state.loading ? 'Stop' : 'Reload');
     if (!editing) $('address').value = state.url || '';
     const lock = $('lock');
-    lock.className = 'lock ' + (state.security || '');
-    lock.textContent = { secure: 'Secure', insecure: 'Not secure', local: 'Local' }[state.security] || '';
+    lock.className = 'lock ' + (notice ? 'insecure' : state.security || '');
+    lock.textContent = notice ? notice.text : { secure: 'Secure', insecure: 'Not secure', local: 'Local' }[state.security] || '';
     $('console').hidden = $('shot').hidden = !state.preview;
     $('console').classList.toggle('open', !!state.consoleOpen);
     const problems = state.errors || 0;
@@ -76,6 +81,7 @@
   const input = $('address');
   input.addEventListener('focus', () => { editing = true; input.select(); });
   input.addEventListener('blur', () => { editing = false; draw(); });
+  input.addEventListener('input', () => { if (notice) { notice = null; draw(); } });
   input.addEventListener('keydown', e => {
     if (e.key === 'Escape') { input.value = state.url || ''; input.blur(); call('focusPage'); }
   });
@@ -84,7 +90,7 @@
     const text = input.value.trim();
     if (!text) return;
     const result = await call('go', { text });
-    if (result.error) { $('lock').className = 'lock insecure'; $('lock').textContent = result.error; return; }
+    if (result.error) { notice = { text: result.error, url: result.url }; draw(); return; }
     editing = false;
     input.blur();
   });

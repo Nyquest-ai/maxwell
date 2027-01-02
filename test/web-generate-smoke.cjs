@@ -7,6 +7,7 @@ const {execFileSync}=require('node:child_process');
 const {setTimeout:wait}=require('node:timers/promises');
 const { saveScreenshot } = require('./screenshot.cjs');
 const assert=require('node:assert/strict');
+const {prepareFFmpeg}=require('./web-generate-media.cjs');
 const root=path.resolve(__dirname,'..');
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'gambit-web-generate-test-'));
 for(const id of ['userData','sessionData','documents','downloads'])app.setPath(id,temp);
@@ -20,11 +21,6 @@ const {localAsset}=require(path.join(src,'studio.cjs'));
 require(path.join(src,'file-window.cjs')).registerScheme();
 const out=path.join(root,'dist','preview');
 fs.mkdirSync(out,{recursive:true});
-function sample(input,args){
-  return execFileSync(path.join(root,'dist/tools/gambit-media/ffmpeg'+(process.platform==='win32'?'.exe':'')),[
-    '-hide_banner','-nostdin','-loglevel','error','-f','lavfi','-i',input,'-t','1.5',...args,'pipe:1'
-  ],{windowsHide:true});
-}
 function markup(file,mode){
   const {kind,ext,mime,bytes}=file;
   return `<!doctype html><html><head><style>
@@ -182,6 +178,14 @@ function recoveryPage(file){
     </script>`;
 }
 async function smoke(){
+  const {FFMPEG_DIGEST}=require(path.join(src,'media-reader.cjs'));
+  const {preflight}=require(path.join(src,'film-mix.cjs'));
+  const ffmpeg=await prepareFFmpeg(path.join(root,'dist'),FFMPEG_DIGEST,preflight);
+  function sample(input,args){
+    return execFileSync(ffmpeg,[
+      '-hide_banner','-nostdin','-loglevel','error','-f','lavfi','-i',input,'-t','1.5',...args,'pipe:1'
+    ],{windowsHide:true});
+  }
   const fixtures={
     '/images':{kind:'image',ext:'png',mime:'image/png',bytes:fs.readFileSync(path.join(src,'marks','ink.png'))},
     '/videos':{kind:'video',ext:'webm',mime:'video/webm',bytes:sample('color=c=blue:s=120x90:r=10',['-codec:v','libvpx-vp9','-f','webm'])},

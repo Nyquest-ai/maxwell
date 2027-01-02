@@ -19,10 +19,14 @@ const steps = yml.split(/\n(?=\s+- (?:name|uses):)/);
 test('the workflow runs on v* tags and by hand, and only a pushed tag publishes', () => {
   assert.match(yml, /on:\n\s+push:\n\s+tags: \['v\*'\]\n\s+workflow_dispatch:/);
   assert.match(yml, /^permissions:\n\s+contents: read$/m);
-  const publish = yml.slice(yml.indexOf('\n  publish:'));
-  assert.match(publish, /if: >-\n\s+always\(\) && github\.event_name == 'push' && github\.ref_type == 'tag' &&/);
-  assert.match(publish, /contents: write/);
-  assert.equal(yml.match(/contents: write/g).length, 1, 'only the publish job can write');
+  const publish = yml.slice(yml.indexOf('\n  publish:'), yml.indexOf('\n  publish-mac-arm:'));
+  const attach = yml.slice(yml.indexOf('\n  publish-mac-arm:'));
+  for (const job of [publish, attach]) {
+    assert.match(job, /if: github\.event_name == 'push' && github\.ref_type == 'tag'\n/);
+    assert.match(job, /contents: write/);
+    assert.doesNotMatch(job, /always\(\)/, 'every job it needs must have passed');
+  }
+  assert.equal(yml.match(/contents: write/g).length, 2, 'only the two publishing jobs can write');
   assert.match(yml, /GITHUB_REF_NAME -ne "v\$v"/, 'the tag must match package.json');
   // GitHub rejects the runner context outside steps, and then runs nothing.
   for (const job of yml.split(/\n {2}(?=[\w-]+:\n)/).slice(1)) assert.doesNotMatch(job.split(/\n {4}steps:/)[0], /\$\{\{ runner\./, job.split('\n')[0]);
@@ -95,7 +99,7 @@ test('every action in every workflow is pinned to a full commit, and the release
 
 test('the Linux job (1.0) runs the full verify, then packages that build, and publishing waits for both systems', () => {
   const linux = yml.slice(yml.indexOf('\n  linux:'), yml.indexOf('\n  mac:'));
-  const publish = yml.slice(yml.indexOf('\n  publish:'));
+  const publish = yml.slice(yml.indexOf('\n  publish:'), yml.indexOf('\n  publish-mac-arm:'));
   assert.match(linux, /runs-on: ubuntu-24\.04/);
   assert.doesNotMatch(linux, /secrets\.|contents: write|SIGNPATH/, 'the Linux job reads no secrets and cannot write');
   const at = name => linux.indexOf('- name: ' + name);
@@ -103,8 +107,7 @@ test('the Linux job (1.0) runs the full verify, then packages that build, and pu
   assert.match(linux, /npm run verify/);
   assert.match(linux, /tools\/build-linux\.cjs --package-only/, 'the packages are the build verify tested');
   assert.match(linux, /XDG_CURRENT_DESKTOP: GNOME/, 'a real keyring, not the plain-text fallback');
-  assert.match(publish, /needs: \[build, linux, mac, mac-arm\]/);
-  assert.match(publish, /needs\.linux\.result == 'success'/, 'Linux must pass');
+  assert.match(publish, /needs: \[build, linux, mac\]\n/, 'Linux must pass');
   assert.match(publish, /name: maxwell-linux-\$\{\{ needs\.build\.outputs\.version \}\}/);
   // The Linux FFmpeg the job installs is the one the app checks.
   const { DIGESTS } = require('../src/media-reader.cjs');
@@ -131,18 +134,21 @@ test('the macOS jobs (1.0) run the full verify on Intel and Apple silicon, packa
   const mac = fs.readFileSync(path.join(root, '.github', 'workflows', 'mac.yml'), 'utf8');
   const jobs = yml.slice(yml.indexOf('\n  mac:'), yml.indexOf('\n  publish:'));
   const intel = jobs.slice(0, jobs.indexOf('\n  mac-arm:')), arm = jobs.slice(jobs.indexOf('\n  mac-arm:'));
-  const publish = yml.slice(yml.indexOf('\n  publish:'));
+  const publish = yml.slice(yml.indexOf('\n  publish:'), yml.indexOf('\n  publish-mac-arm:'));
+  const attach = yml.slice(yml.indexOf('\n  publish-mac-arm:'));
   assert.match(mac, /on:\n\s+workflow_call:/);
   assert.match(mac, /runs-on: \$\{\{ inputs\.runner \}\}/);
   assert.match(intel, /uses: \.\/\.github\/workflows\/mac\.yml[\s\S]*runner: macos-15-intel\n\s+arch: x64/, 'Intel');
   assert.match(arm, /uses: \.\/\.github\/workflows\/mac\.yml[\s\S]*runner: macos-15\n\s+arch: arm64/, 'Apple silicon');
   assert.match(mac, /if \[ "\$a" != "\$ARCH" \]/, 'the runner must be the kind of Mac asked for');
   for (const text of [mac, jobs]) assert.doesNotMatch(text, /secrets\.|contents: write/, 'the macOS jobs read no secrets and cannot write');
-  // Intel must pass; Apple silicon must not fail, and its image is added only when it passed.
-  assert.match(publish, /needs: \[build, linux, mac, mac-arm\]/);
-  assert.match(publish, /needs\.mac\.result == 'success' && needs\.mac-arm\.result != 'failure'/);
-  assert.match(publish, /needs\.build\.result == 'success' && needs\.linux\.result == 'success'/);
-  assert.match(publish, /if: needs\.mac-arm\.result == 'success'\n\s+with:\n\s+name: maxwell-mac-arm64-/);
+  // Intel must pass before publishing. The release does not wait for an Apple silicon runner
+  // (1.2.1): its image is added to the published release once its own job passed.
+  assert.match(publish, /needs: \[build, linux, mac\]\n/);
+  assert.doesNotMatch(publish, /mac-arm/, 'publishing does not wait for the Apple silicon Mac');
+  assert.match(attach, /needs: \[build, publish, mac-arm\]\n/);
+  assert.match(attach, /name: maxwell-mac-arm64-\$\{\{ needs\.build\.outputs\.version \}\}/);
+  assert.match(attach, /run: node tools\/publish-release\.cjs \$\{\{ needs\.build\.outputs\.version \}\}/, 'the same checks: files already published must be this build');
   assert.match(mac, /- name: Verify on macOS[^\n]*\n(?:\s+#[^\n]*\n)*\s+timeout-minutes: 90\n/, 'a verify that runs out of time fails rather than being cancelled');
   const at = name => mac.indexOf('- name: ' + name);
   assert.ok(at('Verify on macOS') > 0 && at('Verify on macOS') < at('macOS disk image') && at('macOS disk image') < at('macOS checksum'));

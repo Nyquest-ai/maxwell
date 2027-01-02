@@ -67,8 +67,10 @@ async function smoke() {
   assert.doesNotMatch(agent, /Electron|maxwell|gambit/i, 'sites see a plain Chromium browser');
   console.log('PASS · the panel opens a local dev server at once and the page comes back as untrusted text with numbered elements');
 
+  // Typing replaces what is in the field, and the text is still there when Enter sends the form.
+  page = await tools.call('gambit_browser_type', { ref: ref(page, 'Search'), text: 'old words' });
   page = await tools.call('gambit_browser_type', { ref: ref(page, 'Search'), text: 'zebra', submit: true });
-  assert.match(page, /You searched zebra/);
+  assert.match(page, /You searched zebra\n/);
   page = await tools.call('gambit_browser_click', { ref: ref(page, 'Home') });
   assert.match(page, /^Page: Test shop/);
   page = await tools.call('gambit_browser_click', { ref: ref(page, 'Next page') });

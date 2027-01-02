@@ -1,6 +1,6 @@
 {
   "name": "maxwell",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "productName": "Maxwell",
   "description": "Many AI assistants in one local workspace: hand conversations between them or have them work together",
   "private": true,
