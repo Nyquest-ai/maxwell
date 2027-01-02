@@ -2,6 +2,16 @@
 
 Select **Open files**, press **Ctrl + O**, drop files into the main window or use the paperclip. Choose up to 12 local files. Click a file on the left to switch previews. Closing the viewer stops playback and releases file access. **Import chat** is still for conversation exports.
 
+## Browse project files (1.2)
+
+When a chat has a project folder, click **Project files** beside the chat tabs to show or hide the tree. Click a folder to expand it and select it as the destination. Click a file to preview it. If the chat has its own branch, the tree shows that branch’s copy of the project.
+
+- To copy a project file, click **Copy** beside it, select a folder and click **Paste**.
+- To bring in a file from elsewhere, select a folder and click **Add file**, or paste a file with **Ctrl + V** (**Command + V** on Mac) while the tree has focus. Add one file at a time, up to 32 MB.
+- To remove a file, click its trash icon and confirm **Move to trash**.
+
+Maxwell asks before copying a file and leaves existing files in place. Use **Refresh** to see changes made outside the panel. The tree hides links, Git internals and common credential files.
+
 ## What you can do
 
 | Input | Available in the viewer |

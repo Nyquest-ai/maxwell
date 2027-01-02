@@ -356,4 +356,6 @@ function reader() {
   }
   return {open,release,page,handle,convert,viewTarget,ocrSource,info:token=>get(token).item};
 }
-module.exports={reader,byteRange,topicFor,researchPrompt,local:file=>local(file),readLocalText};
+// Project files (1.2) needs the same checks before listing a drive or creating a file.
+module.exports={reader,byteRange,topicFor,researchPrompt,local:file=>local(file),readLocalText,
+  checkDrive,credentialName:name=>denied.test(name)};

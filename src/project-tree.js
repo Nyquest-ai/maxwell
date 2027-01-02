@@ -47,18 +47,18 @@ const projectTreeUI=(()=>{
       }
     }catch(e){say(e.message);}
   }
-  async function paste(files){
+  // Only the Paste button uses the file copied in this panel. A clipboard
+  // event can contain just text, even after a project file was copied (1.2).
+  async function pasteFile(files){
+    if(!files?.length)return;
+    const current=scope, file=files[0];
     const data=request(destination);
-    if(files?.length){
-      const file=files[0];
-      if(files.length!==1||file.size>32*1024*1024)return say('Choose one file up to 32 MB.');
-      try{
-        const bytes=new Uint8Array(await file.arrayBuffer());
-        if(!panel.hidden&&scope.uuid===data.uuid&&scope.folder===data.folder)
-          await change('treePaste',{...data,name:file.name,bytes});
-      }catch{say('Could not read that file.');}
-    }else if(copied)await change('treePaste',{...data,source:copied});
-    else say('Copy a file first.');
+    if(files.length!==1||file.size>32*1024*1024)return say('Choose one file up to 32 MB.');
+    try{
+      const bytes=new Uint8Array(await file.arrayBuffer());
+      if(!panel.hidden&&scope===current)
+        await change('treePaste',{...data,name:file.name,bytes});
+    }catch{say('Could not read that file.');}
   }
   async function list(container,parent){
     container.textContent='Loading…';
@@ -108,8 +108,8 @@ const projectTreeUI=(()=>{
     const input=document.createElement('input');
     input.type='file';
     input.hidden=true;
-    input.onchange=()=>{paste(input.files);input.value='';};
-    const insert=button('Paste',()=>paste());
+    input.onchange=()=>{if(input.isConnected)pasteFile(input.files);input.value='';};
+    const insert=button('Paste',()=>change('treePaste',{...request(destination),source:copied}));
     insert.className='treePaste';
     insert.disabled=!copied;
     bar.className='treeBar';
@@ -133,11 +133,18 @@ const projectTreeUI=(()=>{
     toggle.setAttribute('aria-expanded','true');
     refresh();
   };
-  panel.onpaste=e=>{e.preventDefault();paste(e.clipboardData.files);};
+  panel.onpaste=e=>{
+    if(!e.clipboardData?.files?.length)return;
+    e.preventDefault();
+    return pasteFile(e.clipboardData.files);
+  };
   panel.onkeydown=e=>{
     if(e.key==='Escape'){close();toggle.focus();}
   };
-  return {sync({uuid,folder}){
+  return {sync({uuid,folder,worktree}){
+    // Starting or leaving a branch changes the working folder without
+    // changing the chat. Drop its rows and copied file together (1.2).
+    if(folder&&worktree)folder=worktree.folder;
     if(scope?.uuid!==uuid||scope?.folder!==folder){
       close();
       scope={uuid,folder};
