@@ -4,8 +4,10 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
+const fs = require('node:fs');
 const Module = require('node:module');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const fake = { windows: [], views: [], sessions: new Map(), opened: [], copied: [], handlers: new Map(), menus: [] };
 let nextId = 1;
@@ -183,7 +185,7 @@ test('the bar: addresses, searches, history, reload and refusing other senders',
   assert.equal(web.loaded, 'about:blank');
   assert.equal(win.title, 'Maxwell browser');
   assert.equal(call('state').state.blank, true);
-  assert.deepEqual(call('go', { text: '' }), { error: 'Type a web address or search words' });
+  assert.deepEqual(call('go', { text: '' }), { error: 'Type a web address or search words', url: '' });
   call('go', { text: 'example.org' });
   assert.equal(web.loaded, 'https://example.org/');
   call('go', { text: 'best pizza' });
@@ -233,6 +235,43 @@ test('the bar: addresses, searches, history, reload and refusing other senders',
   assert.throws(() => call('state'), /Invalid origin/, 'a closed window\'s bar is forgotten');
 });
 
+test('a refused address stays visible through delayed page updates until an edit or navigation (1.2)', async t => {
+  const win = viewer.openViewer({ url: 'https://example.org/search' });
+  t.after(() => win.close());
+  const web = win.webContents, call = bar(win);
+  // Drive the real bar, keeping delivery of page updates separate from the reply to Go.
+  const nodes = {};
+  const document = { getElementById: id => nodes[id] ??= {
+    addEventListener(name, fn) { this[name] = fn; }, select() {}, setAttribute() {}, classList: { toggle() {} }
+  } };
+  let receive;
+  const webBar = { call: async (op, data) => call(op, data), on: fn => { receive = fn; } };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../src/web-bar.js'), 'utf8'), { document, window: { webBar }, location: {} });
+  await tick();
+  const search = call('state').state;
+  assert.equal(nodes.address.value, search.url);
+  await web.loadURL('http://127.0.0.1:8080/');
+  const refuse = async () => {
+    nodes.address.focus();
+    nodes.address.value = 'javascript:alert(1)';
+    await nodes.bar.submit({ preventDefault() {} });
+    assert.equal(nodes.lock.textContent, 'Type a web address or search words');
+  };
+  await refuse();
+  receive({ kind: 'state', state: { ...search, loading: true } });
+  assert.equal(nodes.lock.textContent, 'Type a web address or search words');
+  receive({ kind: 'state', state: call('state').state });
+  web.title = 'Renamed';
+  receive({ kind: 'state', state: call('state').state });
+  assert.equal(nodes.lock.textContent, 'Type a web address or search words');
+  nodes.address.input();
+  assert.equal(nodes.lock.textContent, 'Local', 'editing clears the refusal');
+  await refuse();
+  await web.loadURL('https://example.org/next');
+  receive({ kind: 'state', state: call('state').state });
+  assert.equal(nodes.lock.textContent, 'Secure', 'a new address clears the refusal');
+});
+
 test('a preview stays on this PC, logs its console, and sends it to the chat', async () => {
   assert.throws(() => viewer.openViewer({ mode: 'preview', url: 'https://example.com/' }), /web links/);
   const sentToChat = [];
@@ -245,7 +284,7 @@ test('a preview stays on this PC, logs its console, and sends it to the chat', a
   assert.equal(nav(web, 'will-navigate', 'https://cdn.example/'), true, 'other addresses open in a web viewer');
   assert.equal(fake.windows.at(-1).webContents.loaded, 'https://cdn.example/');
   fake.windows.at(-1).close();
-  assert.deepEqual(call('go', { text: 'pizza near me' }), { error: 'Preview opens local addresses' });
+  assert.deepEqual(call('go', { text: 'pizza near me' }), { error: 'Preview opens local addresses', url: 'http://localhost:5173/' });
   call('go', { text: 'localhost:3000/a' });
   assert.equal(web.loaded, 'http://localhost:3000/a');
   web.openHandler({ url: 'http://localhost:3000/popup' });

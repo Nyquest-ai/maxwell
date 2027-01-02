@@ -220,7 +220,8 @@ function openViewer({ url, file, mode = 'web', name = '', parent, chat, shot, to
         case 'state': return { state: state() };
         case 'go': {
           const target = resolveAddress(data.text, preview);
-          if (!target) return { error: preview ? 'Preview opens local addresses' : 'Type a web address or search words' };
+          // The bar may still show the previous page while its state update is queued (1.2).
+          if (!target) return { error: preview ? 'Preview opens local addresses' : 'Type a web address or search words', url: state().url };
           // A preview stays on this PC. Other addresses open in a web viewer.
           if (preview && !loopbackUrl(target)) { elsewhere(target); return {}; }
           web.loadURL(target).catch(() => {});

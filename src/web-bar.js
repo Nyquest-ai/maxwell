@@ -6,11 +6,13 @@
   const panel = location.hash === '#console';
   const call = (op, data) => window.webBar.call(op, data).catch(() => ({}));
   let state = {}, editing = false, filter = 'all', entries = [];
-  // A refused address stays shown until the page's address changes or the field is edited:
-  // a later state update (a title, a load that stops) must not wipe it before it is read.
+  // Keep the refusal visible until the user edits the field or the page changes.
   let notice = null;
 
   function draw(next) {
+    // Go can reply before the bar catches up. Keep the message through updates
+    // for the URL still on display and the one already open in the viewer (1.2).
+    if (notice && next && next.url !== state.url && next.url !== notice.url) notice = null;
     state = next || state;
     $('back').disabled = !state.canBack;
     $('forward').disabled = !state.canForward;
@@ -19,7 +21,6 @@
     $('reload').setAttribute('aria-label', state.loading ? 'Stop' : 'Reload');
     if (!editing) $('address').value = state.url || '';
     const lock = $('lock');
-    if (notice && notice.url !== (state.url || '')) notice = null;
     lock.className = 'lock ' + (notice ? 'insecure' : state.security || '');
     lock.textContent = notice ? notice.text : { secure: 'Secure', insecure: 'Not secure', local: 'Local' }[state.security] || '';
     $('console').hidden = $('shot').hidden = !state.preview;
@@ -89,7 +90,7 @@
     const text = input.value.trim();
     if (!text) return;
     const result = await call('go', { text });
-    if (result.error) { notice = { text: result.error, url: state.url || '' }; draw(); return; }
+    if (result.error) { notice = { text: result.error, url: result.url }; draw(); return; }
     editing = false;
     input.blur();
   });
