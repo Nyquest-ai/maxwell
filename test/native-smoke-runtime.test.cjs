@@ -5,7 +5,59 @@ const childProcess = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { root } = require('./own-temp.cjs');
-const { smokePty } = require('./native-smoke-runtime.cjs');
+const { smokePty, terminalWindowOptions, waitForOutput } = require('./native-smoke-runtime.cjs');
+
+test('the hidden terminal gets animation frames even when the desktop is not painting (1.2)', () => {
+  const options = terminalWindowOptions('preload.cjs');
+  assert.equal(options.show, false);
+  assert.equal(options.webPreferences.offscreen, true);
+});
+
+function terminalPage(textContent) {
+  const rows = { textContent };
+  const page = {
+    document: { querySelector: selector => selector === '.xterm-rows' ? rows : { textContent: 'Running' } },
+    MutationObserver: class {
+      constructor(check) { this.check = check; }
+      observe(target, options) {
+        assert.equal(target, rows);
+        assert.ok(options.childList && options.characterData && options.subtree);
+        page.render = text => { rows.textContent = text; this.check(); };
+      }
+      disconnect() { page.render = null; }
+    },
+    setTimeout(fn, ms) { assert.equal(ms, 7500); page.timeout = fn; return fn; },
+    clearTimeout(fn) { assert.equal(fn, page.timeout); page.timeout = null; }
+  };
+  return page;
+}
+
+test('the terminal can finish rendering before the smoke starts listening', async () => {
+  const page = terminalPage('READY');
+  await waitForOutput('READY', page);
+  assert.ok(!page.render && !page.timeout);
+});
+
+test('only the complete text in the rendered terminal lets the smoke continue', async () => {
+  const page = terminalPage('');
+  let ready = false;
+  const output = waitForOutput('READY', page).then(() => { ready = true; });
+  page.render('REA');
+  await Promise.resolve();
+  assert.equal(ready, false);
+  page.render('READY ');
+  await output;
+  assert.ok(ready);
+  assert.ok(!page.render && !page.timeout);
+});
+
+test('missing terminal output still fails and disconnects the observer', async () => {
+  const page = terminalPage('READY');
+  const output = waitForOutput('ECHO:/statusRELAY123', page);
+  page.timeout();
+  await assert.rejects(output, /timed out.*ECHO:\/statusRELAY123.*Running/);
+  assert.equal(page.render, null);
+});
 
 function setup() {
   const dir = fs.mkdtempSync(path.join(root, 'native smoke-'));
