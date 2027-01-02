@@ -519,7 +519,8 @@ function composer() {
   $('#tools').innerHTML=mini('attach','attach','Open files and attach reviewed excerpts · Ctrl + O')+
     btn('voice','mic','','mini'+(voice.on?' listening':''),voice.on?'Stop voice input · Ctrl + Shift + Space':'Voice input · Ctrl + Shift + Space. Speech is recognized on this PC and never saved. Windows voice typing (Win + H) also works.')+
     mini('imagePick','image','Attach pictures. You can also paste or drop them into the message.')+
-    mini('composeSwarm','swarm',swarmActive()?'View the running swarm':'Swarm · give this message to a team of assistants · Ctrl + G')+btn('library','grid','<span>Tools</span>','toolOpen','Open '+metalabel(id)+' tools · Ctrl + J',id)+
+    mini('composeSwarm','swarm',swarmActive()?'View the running swarm':'Swarm · use this message as the goal · Ctrl + G')+
+    btn('library','grid','<span>Tools</span>','toolOpen','Open '+metalabel(id)+' tools · Ctrl + J',id)+
     btn('extensions','box',state.mcp?.names.length?'<b>'+state.mcp.names.length+'</b>':'','extOpen'+(state.mcp?.names.length?' selected':''),'Plugins & MCP for '+metalabel(id)+' · Ctrl + Shift + M',id)+
     (projectCapable(id)?btn('folder','folder',(state.project?esc(state.project.name):c.folder?esc(leaf(c.folder)):'Project')+
       (state.folderEmpty?' (empty)':''),'folder',state.folderEmpty?'Empty folder. Choose the folder containing your code to edit it. '+c.folder:c.folder||'Choose a local project'):'')+
@@ -1675,11 +1676,16 @@ async function act(op,arg='') {
     case 'sharedUse':case 'sharedOff':
       state=await call('sharedApprove',{hash:state.shared?.hash,use:op==='sharedUse'});closeDialog();notices();
       return say(op==='sharedUse'?'MAXWELL.md approved. The next conversations include it.':'MAXWELL.md kept off. Maxwell asks again when it changes.');
-    // The composer's Swarm button (0.74): the message becomes the swarm's goal, as with /swarm <goal>.
     case 'composeSwarm': {
-      const goal=swarmActive()?'':box.value.trim();
-      if(goal){box.value='';resize();await saveDraft();}
-      return swarmAction('swarm',goal?{goal}:undefined);
+      if(c.uuid!==state.chat.uuid)return;
+      const draft=box.value,goal=draft.trim();
+      if(swarmActive()||!goal)return swarmAction('swarm');
+      // The goal field is shorter than the message box. Only clear the draft
+      // once the whole goal is in the launcher and no new edits would be lost (1.2).
+      if(goal.length>SWARM_GOAL_LIMIT)throw Error('Shorten the swarm goal to '+SWARM_GOAL_LIMIT.toLocaleString('en-US')+' characters or fewer.');
+      await swarmAction('swarm',{goal});
+      if(c.uuid!==state.chat.uuid||box.value!==draft)return;
+      box.value='';resize();return saveDraft();
     }
     // The assistant browser panel (0.93).
     case 'abShow':case 'abGo':case 'abBack':case 'abReload':case 'abPause':case 'abAllow':case 'abClose':case 'abTake':case 'abComment':case 'abCommentCancel':case 'abCommentSend': return agentBrowserUI.act(op,arg);

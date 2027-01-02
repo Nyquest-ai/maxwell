@@ -3,6 +3,7 @@
 // or two clicks. The per-worker prompts are still built and signed by the main
 // process; the review screen opens when a worker is near its usage limit or
 // the user asks for it. A plan remains a draft until a signed preview starts.
+const SWARM_GOAL_LIMIT=8000;
 const { swarmActive, swarmHere, isPlanning, incomingSwarm, swarmAction } = (() => {
 let teamDraft,teamPreview,teamInfo,liveRun,boardRun,launching=false,launchChat='',branchReturn='branches';
 const branchRows=new Map();
@@ -42,7 +43,7 @@ function readyWorker(id){
 }
 const teamKey=()=>state.chat.uuid+'|'+(state.chat.folder||'');
 function defaultPlan(){
-  return {key:teamKey(),uuid:state.chat.uuid,goal:box.value.slice(0,8000),preset:'ask',selected:[],tasks:{},customized:false,readOnly:[],
+  return {key:teamKey(),uuid:state.chat.uuid,goal:box.value.slice(0,SWARM_GOAL_LIMIT),preset:'ask',selected:[],tasks:{},customized:false,readOnly:[],
     lead:'',strategy:'compare',write:false,inspect:false,branches:false,includeChat:false,includeFiles:false,autoSplit:false,reviewBeforeStart:false,drawer:false};
 }
 // Fill the draft from a preset, the saved team and what this chat can offer.
@@ -178,12 +179,15 @@ function teamRow(id){
 // opts: true for a fresh draft, a preset name, or {preset, goal} from /swarm.
 async function teamConfig(opts) {
   const o=opts&&typeof opts==='object'?opts:typeof opts==='string'?{preset:opts}:{};
-  teamInfo=await call('swarmInfo');
-  if(opts===true||o.preset||!teamDraft||teamDraft.key!==teamKey()){
+  // A goal from the composer belongs to the chat and folder that opened Swarm (1.2).
+  const key=teamKey(),info=await call('swarmInfo');
+  if(key!==teamKey())throw Error('The chat or folder changed. Open Swarm again.');
+  teamInfo=info;
+  if(opts===true||o.preset||!teamDraft||teamDraft.key!==key){
     teamDraft=defaultPlan();
     applyPreset(teamDraft,o.preset||state.prefs.swarm?.preset||'ask');
   }
-  if(o.goal)teamDraft.goal=o.goal.slice(0,8000);
+  if(o.goal)teamDraft.goal=o.goal.slice(0,SWARM_GOAL_LIMIT);
   const d=teamDraft;
   d.selected=d.selected.filter(possible);
   teamPreview=null;
@@ -197,7 +201,7 @@ async function teamConfig(opts) {
     <div class="team-top"><div class="preset-pills" role="radiogroup" aria-label="Swarm preset">${pills}</div><span class="grow"></span>
     ${btn('swarmHistory','history','History · '+state.swarms.length,'link')}</div>
     <div class="team-context">${swarmTitle()}${contextBadge()}${noFolder?btn('folder','folder','Choose folder','link','Choose a project folder to let assistants code'):''}</div>
-    <label class="goal-field">Goal<textarea autofocus id="swarmGoal" maxlength="8000" rows="2" placeholder="What should the team do? Ctrl + Enter starts.">${esc(d.goal)}</textarea></label>
+    <label class="goal-field">Goal<textarea autofocus id="swarmGoal" maxlength="${SWARM_GOAL_LIMIT}" rows="2" placeholder="What should the team do? Ctrl + Enter starts.">${esc(d.goal)}</textarea></label>
     <div class="worker-chips" id="workerChips" aria-label="Assistants"></div>
     <div class="quick-toggles">
       <label class="finish-line" for="swarmLead">Final report<select id="swarmLead"></select></label>
