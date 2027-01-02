@@ -79,11 +79,33 @@ test('PCM16 WAV samples become floats and words compare loosely', () => {
   assert.deepEqual(runners.words('The QUICK, brown fox.'), ['the', 'quick', 'brown', 'fox']);
 });
 
+test('PCM16 skips padded metadata and reads only complete samples from a short recording', () => {
+  const recording = wav([-16384, 8192, 32767]);
+  // An odd-sized WAV chunk has a padding byte outside its declared size (1.2).
+  const metadata = Buffer.from('JUNK\x03\0\0\0abc\0', 'ascii');
+  const bytes = Buffer.concat([recording.subarray(0, 36), metadata, recording.subarray(36)]);
+  bytes.writeUInt32LE(bytes.length - 8, 4);
+  assert.deepEqual([...runners.pcm16(bytes.subarray(0, -1))], [-0.5, 0.25]);
+});
+
 test('Easy Swarm needs two signed-in coding assistants, and says so without recording', async () => {
   const h = { ...host(), view: () => ({ connections: { claude: { available: true, signedIn: true }, codex: { available: false } } }) };
   const r = await runners.run('easy-swarm', { host: h, version: '0.77.0' });
   assert.deepEqual(r, { ran: false, note: 'Easy Swarm needs two signed-in coding assistants; this PC has only Claude.' });
   assert.equal(live.list(h.dir).find(c => c.id === 'easy-swarm').last, null);
+});
+
+test('Easy Swarm skips the check before opening a chat if every assistant is unavailable or signed out', async () => {
+  const { h, calls } = swarmHost({ connections: { claude: { available: false }, codex: { available: true, signedIn: false } } });
+  assert.deepEqual(await runners.run('easy-swarm', { host: h }), { ran: false, note: 'Easy Swarm needs two signed-in coding assistants; this PC has none.' });
+  assert.deepEqual(calls, []);
+  assert.equal(live.list(h.dir).find(c => c.id === 'easy-swarm').last, null);
+});
+
+test('Easy Swarm identifies the only available assistant even without a display name', async t => {
+  stub(t, require('../src/core.cjs'), 'labels', {});
+  const { h } = swarmHost({ connections: { codex: { available: true } } });
+  assert.deepEqual(await runners.run('easy-swarm', { host: h }), { ran: false, note: 'Easy Swarm needs two signed-in coding assistants; this PC has only codex.' });
 });
 
 test('OpenCode passes even when Windows still holds its folder at cleanup (0.82.2)', async () => {
@@ -107,11 +129,39 @@ test('discard never throws', async () => {
   await assert.doesNotReject(runners.discard(path.join(os.tmpdir(), 'maxwell-missing-' + Date.now())));
 });
 
+test('a folder still locked after cleanup retries is left for a later sweep', async t => {
+  const dir = host().dir;
+  const held = fs.mkdtempSync(path.join(dir, 'maxwell-live-opencode-'));
+  const other = fs.mkdtempSync(path.join(dir, 'maxwell-live-grok-'));
+  const now = Math.max(fs.statSync(held).mtimeMs, fs.statSync(other).mtimeMs) + 3600_000;
+  const busy = Object.assign(Error('in use'), { code: 'EPERM' });
+  const remove = t.mock.method(fs.promises, 'rm', async () => { throw busy; });
+  await assert.doesNotReject(runners.discard(held));
+  assert.equal(remove.mock.calls[0].arguments[0], held);
+
+  const rmSync = fs.rmSync;
+  const sweepRemove = t.mock.method(fs, 'rmSync', (file, opts) => {
+    if (file === held) throw busy;
+    return rmSync(file, opts);
+  });
+  assert.equal(runners.sweep({ dir, now }), 1);
+  assert.deepEqual(fs.readdirSync(dir), [path.basename(held)]);
+  sweepRemove.mock.restore();
+  assert.equal(runners.sweep({ dir, now }), 1);
+  assert.deepEqual(fs.readdirSync(dir), []);
+});
+
 // ---- Runner paths without the real tools (1.2) ----
 // Each fake stands in for one outside thing (Electron, a CLI, the MCP server, Windows speech,
 // the swarm) and records what the runner asked of it, so the tests check what the runner does.
 
 const leftovers = () => fs.readdirSync(os.tmpdir()).filter(n => n.startsWith('maxwell-live-'));
+
+// Only skip the pause between screenshots. A run still gets its own timeout.
+function skipCaptureDelays(t) {
+  const wait = global.setTimeout;
+  t.mock.method(global, 'setTimeout', (fn, ms, ...args) => wait(fn, ms === 300 ? 0 : ms, ...args));
+}
 
 // A hidden window whose first `throws` captures fail and next `empties` come back blank.
 function fakeElectron({ empties = 0, throws = 0 } = {}) {
@@ -156,6 +206,7 @@ test('sweep removes only this app\'s hour-old check folders and never follows a 
 });
 
 test('OCR reads the page Maxwell drew and fails with what it read otherwise', async t => {
+  skipCaptureDelays(t);
   const ocr = require('../src/ocr.cjs');
   const { electron, seen } = fakeElectron({ empties: 1, throws: 1 });
   let given;
@@ -167,6 +218,7 @@ test('OCR reads the page Maxwell drew and fails with what it read otherwise', as
   assert.equal(seen.captures, 3);
   assert.equal(seen.text(), 'Maxwell live check<br>reads this page');
   assert.equal(seen.options.show, false);
+  assert.equal(seen.options.webPreferences.sandbox, true);
   assert.equal(seen.options.webPreferences.javascript, false);
   assert.equal(seen.destroyed, 1);
 
@@ -175,6 +227,7 @@ test('OCR reads the page Maxwell drew and fails with what it read otherwise', as
 });
 
 test('a page that never draws is a recorded failure, and the window is closed', async t => {
+  skipCaptureDelays(t);
   const ocr = require('../src/ocr.cjs');
   stub(t, ocr, 'recognize', async () => { throw Error('OCR should not be asked'); });
   const { electron, seen } = fakeElectron({ empties: Infinity });
@@ -208,6 +261,18 @@ test('Grok Build gets the picture read-only and must name its word', async () =>
   }
 });
 
+test('Grok Build progress alone cannot pass the check without a final reply', async () => {
+  const { electron, seen } = fakeElectron();
+  const h = { ...host(), clis: { grok: { available: true } }, options: () => ({}),
+    cli: { async runCli({ onStatus, onDelta }) {
+      onStatus('Reading');
+      onDelta(seen.text());
+    } } };
+  const result = await runners.run('grok-pictures', { host: h, electron });
+  assert.deepEqual(result, { ran: true, result: 'fail', note: 'Grok Build replied "" for ' + seen.text() + '.' });
+  assert.equal(live.list(h.dir).find(c => c.id === 'grok-pictures').last.result, 'fail');
+});
+
 test('OpenCode fails when the file is missing or holds something else, and asks for project edits', async () => {
   const cases = [[() => {}, 'OpenCode did not create the file.'], [cwd => fs.writeFileSync(path.join(cwd, 'live-check.txt'), 'maxwell-0000000\n'), 'The file held "maxwell-0000000".']];
   for (const [act, note] of cases) {
@@ -227,7 +292,7 @@ test('OpenCode fails when the file is missing or holds something else, and asks 
 });
 
 // The Time server stand-in refuses to list or call before it is connected.
-function fakeMcp(t, { tools = [{ name: 'get_current_time' }], answer = { text: '{"timezone":"Asia/Tokyo"}' }, resolve } = {}) {
+function fakeMcp(t, { tools = [{ name: 'get_current_time' }], answer = { text: '{"timezone":"Asia/Tokyo"}' }, resolve, connectError } = {}) {
   const presets = require('../src/mcp-presets.cjs'), mcp = require('../src/mcp-client.cjs');
   const log = [], seen = {};
   stub(t, presets, 'resolvePreset', async (id, opts) => {
@@ -237,7 +302,13 @@ function fakeMcp(t, { tools = [{ name: 'get_current_time' }], answer = { text: '
   });
   stub(t, mcp, 'McpClient', class {
     constructor(config, opts) { log.push(['new', config.command, opts.timeoutMs]); }
-    async connect() { this.on = true; log.push('connect'); }
+    async connect() {
+      log.push('connect');
+      // Listing tools has to wait for the server's handshake to finish.
+      await new Promise(r => setImmediate(r));
+      if (connectError) throw connectError;
+      this.on = true;
+    }
     async list() { if (!this.on) throw Error('not connected'); log.push('list'); return { tools }; }
     async callTool(name, args) { if (!this.on) throw Error('not connected'); log.push(['call', name, args]); return answer; }
     async close() { log.push('close'); throw Error('already closed'); }
@@ -266,6 +337,16 @@ test('the Time starter fails without its tool or with a wrong answer', async t =
   assert.deepEqual(await runners.RUNNERS['mcp-starter']({ host: host() }), { result: 'fail', note: 'The Time server answered: Europe/London 12:00' });
 });
 
+test('a Time server connection failure is recorded even if closing also fails', async t => {
+  const h = host();
+  const { log, seen } = fakeMcp(t, { connectError: Error('Handshake failed') });
+  const out = await runners.run('mcp-starter', { host: h });
+  assert.deepEqual(out, { ran: true, result: 'fail', note: 'Handshake failed' });
+  assert.deepEqual(log, [['new', 'uvx', 240_000], 'connect', 'close']);
+  assert.ok(!fs.existsSync(seen.opts.work));
+  assert.equal(live.list(h.dir).find(c => c.id === 'mcp-starter').last.note, 'Automatic: Handshake failed');
+});
+
 test('the Time starter is skipped, not recorded, when its server cannot be set up', async t => {
   const h = host();
   const { log, seen } = fakeMcp(t, { resolve: () => { throw Error('uv is not installed.'); } });
@@ -289,7 +370,7 @@ function wav(ints) {
 // Never zero, so the speech cannot be mistaken for the silence after it.
 const SPOKEN = Array.from({ length: 20000 }, (_, i) => ((i * 37) % 2000) - 1000 || 7);
 
-function fakeVoice(t, { ready = true, heard = ['The quick brown fox', 'jumps over the lazy dog.'], speech = true, engine = 'text' } = {}) {
+function fakeVoice(t, { ready = true, heard = ['The quick brown fox', 'jumps over the lazy dog.'], speech = true, engineError, killError } = {}) {
   const model = require('../src/voice-model.cjs'), moon = require('../src/voice-moonshine.cjs');
   const modelDir = fs.mkdtempSync(path.join(os.tmpdir(), 'maxwell-model-'));
   const seen = { downloads: [], spoken: null, posted: [], killed: 0, fetched: [] };
@@ -307,11 +388,14 @@ function fakeVoice(t, { ready = true, heard = ['The quick brown fox', 'jumps ove
     utilityProcess: { fork(file, args, opts) {
       seen.fork = { file, opts };
       const child = new EventEmitter();
-      child.kill = () => { seen.killed++; };
+      child.kill = () => { seen.killed++; if (killError) throw killError; };
       child.postMessage = m => {
         seen.posted.push(m);
-        if (m.type === 'start') setImmediate(() => child.emit('message', engine === 'error' ? { type: 'error', code: 'no-model' } : { type: 'ready' }));
-        if (m.type === 'stop' && engine === 'text') setImmediate(() => { for (const text of heard) child.emit('message', { type: 'text', text }); child.emit('exit'); });
+        if (m.type === 'start') setImmediate(() => {
+          seen.beforeReady = seen.posted.slice();
+          child.emit('message', engineError ? { type: 'error', ...engineError } : { type: 'ready' });
+        });
+        if (m.type === 'stop' && heard) setImmediate(() => { for (const text of heard) child.emit('message', { type: 'text', text }); child.emit('exit'); });
         if (m.type === 'audio') seen.gotAudio?.();
       };
       return child;
@@ -331,6 +415,7 @@ test('Moonshine gets the spoken sentence followed by a second of silence, and pa
 
   const [start, ...rest] = seen.posted;
   assert.deepEqual(start, { type: 'start', files: { encoder: path.join(modelDir, 'encoder_model.ort'), decoder: path.join(modelDir, 'decoder_model_merged.ort'), tokens: path.join(modelDir, 'tokens.txt'), vad: path.join(modelDir, 'silero_vad.onnx') } });
+  assert.deepEqual(seen.beforeReady, [start], 'audio waits until the model is ready');
   assert.deepEqual(rest.at(-1), { type: 'stop' });
   const chunks = rest.slice(0, -1);
   assert.ok(chunks.length > 0 && chunks.every(m => m.type === 'audio' && m.samples.length > 0 && m.samples.length <= 16000), 'audio goes in chunks of up to a second');
@@ -369,15 +454,23 @@ test('Moonshine is skipped without Windows speech, and an engine error is a fail
   assert.equal(mute.seen.fork, undefined, 'the engine is not started');
   assert.equal(live.list(h.dir).find(c => c.id === 'moonshine').last, null);
 
-  const { electron, seen } = fakeVoice(t, { engine: 'error' });
+  const { electron, seen } = fakeVoice(t, { engineError: { code: 'no-model' } });
   const e = await runners.run('moonshine', { host: h, electron, version: '1.2.2' });
   assert.deepEqual(e, { ran: true, result: 'fail', note: 'Moonshine could not run: no-model' });
   assert.equal(seen.killed, 1);
   assert.deepEqual(leftovers(), []);
 });
 
+test('Moonshine reports the engine error even if the process has already exited', async t => {
+  const { electron, seen } = fakeVoice(t, { engineError: { code: 'MODEL', detail: 'Missing decoder' }, killError: Error('Already exited') });
+  await assert.rejects(runners.RUNNERS.moonshine({ host: host(), electron }), { message: 'Moonshine could not run: Missing decoder' });
+  assert.equal(seen.killed, 1);
+  assert.deepEqual(seen.posted.map(m => m.type), ['start']);
+  assert.ok(!fs.existsSync(path.dirname(seen.spoken.file)));
+});
+
 test('stopping Moonshine ends the engine and rejects', async t => {
-  const { electron, seen } = fakeVoice(t, { engine: 'silent' });
+  const { electron, seen } = fakeVoice(t, { heard: null });
   const controller = new AbortController();
   seen.gotAudio = () => controller.abort();
   await assert.rejects(runners.RUNNERS.moonshine({ host: host(), electron, signal: controller.signal }), { message: 'Stopped.' });
@@ -451,10 +544,9 @@ function swarmHost(opts = {}) {
       if (name === 'swarmPreview') {
         input = args;
         const chat = db.threads.find(c => c.uuid === db.active);
-        const git = (...a) => childProcess.execFileSync('git', a, { cwd: chat.folder, encoding: 'utf8', windowsHide: true }).trim();
-        // Canonical paths, taken while the repository exists (macOS: /var is /private/var).
-        Object.assign(seen, { folder: chat.folder, title: chat.title, top: fs.realpathSync(git('rev-parse', '--show-toplevel')), real: fs.realpathSync(chat.folder),
-          log: git('log', '--format=%s'), branch: git('branch', '--show-current'), files: git('ls-files'), email: git('config', 'user.email'), status: git('status', '--porcelain') });
+        seen.folder = chat.folder;
+        seen.title = chat.title;
+        opts.preview?.(chat.folder);
         return { signature: 'sig-1' };
       }
       if (name === 'swarmStart') {
@@ -477,7 +569,12 @@ function swarmHost(opts = {}) {
         return { result: { merged: true } };
       }
       if (name === 'swarmBranchRemove') { record().workers.find(w => w.id === args.worker).branch.removed = true; if (opts.removeFails) throw Error('busy'); return {}; }
-      if (name === 'delete') { db.threads = db.threads.filter(c => c.uuid !== db.active); db.active = null; return {}; }
+      if (name === 'delete') {
+        if (opts.deleteFails) throw Error('Chat is busy');
+        db.threads = db.threads.filter(c => c.uuid !== db.active);
+        db.active = null;
+        return {};
+      }
       throw Error('unexpected command ' + name);
     }
   };
@@ -488,18 +585,20 @@ const noGit = !hasGit && 'git is not installed';
 
 test('Easy Swarm runs two signed-in assistants on branches of a fresh repository, then cleans up', { skip: noGit }, async t => {
   isolateGit(t);
-  const { h, calls, pushes, seen, input } = swarmHost({ removeFails: true });
+  const { h, calls, pushes, seen, input } = swarmHost({ removeFails: true, preview(folder) {
+    const git = (...args) => childProcess.execFileSync('git', args, { cwd: folder, encoding: 'utf8', windowsHide: true }).trim();
+    // Compare while both paths exist. On macOS /var can resolve to /private/var.
+    assert.equal(fs.realpathSync(git('rev-parse', '--show-toplevel')), fs.realpathSync(folder), 'the chat folder is the repository root');
+    assert.equal(git('log', '--format=%s'), 'Start');
+    assert.equal(git('branch', '--show-current'), 'main');
+    assert.equal(git('ls-files'), 'README.md');
+    assert.equal(git('status', '--porcelain'), '');
+    assert.equal(git('config', '--local', 'user.name'), 'Maxwell live check');
+    assert.equal(git('config', '--local', 'user.email'), 'live-check@maxwell.invalid');
+  } });
   const out = await runners.RUNNERS['easy-swarm']({ host: h });
   assert.deepEqual(out, { result: 'pass', note: 'Codex and Grok Build each worked on a branch, and both merges landed on main.' });
-
-  // The repository: its own root, on main, one commit, nothing uncommitted, its own identity.
-  assert.equal(seen.top, seen.real, 'the chat folder is the repository root');
   assert.match(path.basename(seen.folder), /^maxwell-live-swarm-/);
-  assert.equal(seen.log, 'Start');
-  assert.equal(seen.branch, 'main');
-  assert.equal(seen.files, 'README.md');
-  assert.equal(seen.status, '');
-  assert.equal(seen.email, 'live-check@maxwell.invalid');
   assert.equal(seen.title, 'Live check · Easy Swarm');
 
   // The swarm: the first two signed-in assistants (Claude is signed out), on branches.
@@ -544,6 +643,52 @@ test('Easy Swarm fails on a refused merge or a worker without a branch, and remo
   assert.deepEqual(await runners.RUNNERS['easy-swarm']({ host: unbranched.h }), { result: 'fail', note: 'Grok Build did not get a branch (failed).' });
   assert.deepEqual(named(unbranched.calls, 'swarmBranchRemove'), [], 'a removed branch and a missing one are left alone');
   assert.deepEqual(unbranched.h.db.swarms.map(r => r.uuid), ['other-run']);
+});
+
+test('Easy Swarm reports a missing worker and leaves the user in the chat they switched to', { skip: noGit }, async t => {
+  isolateGit(t);
+  const { h, calls, pushes, seen } = swarmHost({ workers(record) {
+    record.workers.pop();
+    h.db.threads.push({ uuid: 'another' });
+    h.db.active = 'another';
+  } });
+  const result = await runners.RUNNERS['easy-swarm']({ host: h });
+  assert.deepEqual(result, { result: 'fail', note: 'Grok Build did not get a branch (missing).' });
+  assert.deepEqual(named(calls, 'swarmBranchMerge'), [{ runId: 'run-1', worker: 'codex' }]);
+  assert.deepEqual(named(calls, 'swarmBranchRemove'), [{ runId: 'run-1', worker: 'codex', discard: true, confirm: true }]);
+  assert.deepEqual(h.db.threads.map(c => c.uuid), ['mine', 'another']);
+  assert.equal(h.db.active, 'another');
+  assert.deepEqual(pushes.at(-1), ['refresh', { uuid: 'another' }]);
+  assert.ok(!fs.existsSync(seen.folder));
+});
+
+test('a refused swarm merge shows the available explanation and cleans up both branches', { skip: noGit }, async t => {
+  isolateGit(t);
+  const cases = [
+    [{ merged: false, message: 'Branch is busy' }, { error: 'Could not\n  write' }, 'Branch is busy (failed: Could not write)'],
+    [undefined, { answer: '' }, 'no changes (failed: )']
+  ];
+  for (const [merge, worker, explanation] of cases) {
+    const { h, calls, seen } = swarmHost({ merge: () => merge, workers(record) {
+      Object.assign(record.workers[0], { status: 'failed', ...worker });
+    } });
+    const out = await runners.RUNNERS['easy-swarm']({ host: h });
+    assert.deepEqual(out, { result: 'fail', note: 'Codex’s branch did not merge: ' + explanation });
+    assert.deepEqual(named(calls, 'swarmBranchRemove').map(a => a.worker), ['codex', 'grok']);
+    assert.deepEqual(h.db.swarms.map(r => r.uuid), ['other-run']);
+    assert.ok(!fs.existsSync(seen.folder));
+  }
+});
+
+test('Easy Swarm returns to the previous chat and removes the repository even if deleting its chat fails', { skip: noGit }, async t => {
+  isolateGit(t);
+  const { h, calls, seen } = swarmHost({ stayOnTemp: true, deleteFails: true });
+  const out = await runners.RUNNERS['easy-swarm']({ host: h });
+  assert.equal(out.result, 'pass', out.note);
+  assert.equal(named(calls, 'delete').length, 1);
+  assert.equal(h.db.active, 'mine');
+  assert.deepEqual(h.db.swarms.map(r => r.uuid), ['other-run']);
+  assert.ok(!fs.existsSync(seen.folder));
 });
 
 test('Easy Swarm deletes its chat when the user is still on it, and says when the swarm never started', { skip: noGit }, async t => {
