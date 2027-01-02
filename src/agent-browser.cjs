@@ -383,6 +383,18 @@ function createAgentBrowser({ electron, parent, push = () => {}, busy = () => fa
     w.focus();
     for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) w.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 });
   }
+  // Chromium can reject a capture or return an empty frame before it draws the view.
+  // Comment (1.2) needs the same redraws as Screenshot, with the outline still in place.
+  async function capture(w, rect, active = () => !w.isDestroyed()) {
+    for (let i = 0; i < 5 && active(); i++) {
+      const image = await w.capturePage(rect).catch(() => null);
+      if (image && !image.isEmpty()) return image;
+      if (i === 4 || !active()) break;
+      w.invalidate();
+      await new Promise(r => setTimeout(r, 200 + i * 150));
+    }
+    return null;
+  }
   return {
     allowed, allow,
     state,
@@ -465,14 +477,7 @@ function createAgentBrowser({ electron, parent, push = () => {}, busy = () => fa
       // A hidden or minimized window (Maxwell in the notification area) has nothing to picture.
       const hidden = Error('Maxwell\'s window is hidden or minimized, so the page cannot be pictured. Use ' + TOOL_PREFIX + 'read instead.');
       if (!parent || parent.isDestroyed() || !parent.isVisible() || parent.isMinimized() || !shown || !bounds) throw hidden;
-      // Chromium may not have drawn the view yet ("Current display surface not available"):
-      // ask it to draw and try again, a few times, before giving up.
-      let image = null;
-      for (let i = 0; i < 5 && !image; i++) {
-        const shot = await w.capturePage().catch(() => null);
-        if (shot && !shot.isEmpty()) image = shot;
-        else { w.invalidate(); await new Promise(r => setTimeout(r, 200 + i * 150)); }
-      }
+      let image = await capture(w);
       if (!image) throw Error('Windows did not draw the page in time for a picture. Try again, or use ' + TOOL_PREFIX + 'read.');
       if (image.getSize().width > 1280) image = image.resize({ width: 1280, quality: 'good' });
       const { width, height } = image.getSize();
@@ -519,30 +524,40 @@ function createAgentBrowser({ electron, parent, push = () => {}, busy = () => fa
       if (!w || w.isDestroyed() || !w.getURL() || w.getURL() === 'about:blank') throw Error('Open a page first.');
       if (picking) throw Error('Already waiting for you to click part of the page.');
       const wasPaused = paused;
+      // A navigation or a closed panel ends the pick, even during a redraw.
+      const cancelled = Promise.withResolvers();
+      let ended = false;
+      const active = () => !ended && !w.isDestroyed();
+      const stop = () => { ended = true; cancelled.resolve(null); };
+      unpick = stop;
       picking = true; paused = true; picked = null; w.focus(); publish();
       try {
-        // A page that moves on, or a closed panel, ends the pick.
-        const pick = await Promise.race([w.executeJavaScriptInIsolatedWorld(999, [{ code: PICKER }], true).catch(() => null), new Promise(r => { unpick = () => r(null); })]);
+        const pick = await Promise.race([w.executeJavaScriptInIsolatedWorld(999, [{ code: PICKER }], true).catch(() => null), cancelled.promise]);
         if (!pick || !pick.rect) return null;
         await new Promise(r => setTimeout(r, 60));
         const pad = 24, vw = pick.view?.width || 0, vh = pick.view?.height || 0;
         const x = Math.max(0, Math.floor(pick.rect.x - pad)), y = Math.max(0, Math.floor(pick.rect.y - pad));
         const rect = { x, y, width: Math.max(1, Math.min(vw || Infinity, Math.ceil(pick.rect.x + pick.rect.width + pad)) - x), height: Math.max(1, Math.min(vh || Infinity, Math.ceil(pick.rect.y + pick.rect.height + pad)) - y) };
-        let image = await w.capturePage(rect).catch(() => null);
+        let image = await capture(w, rect, active);
+        if (!active()) return null;
         await w.executeJavaScriptInIsolatedWorld(999, [{ code: 'window.__maxwellPickClear?.()' }]).catch(() => {});
-        if (image && !image.isEmpty() && image.getSize().width > 1600) image = image.resize({ width: 1600, quality: 'good' });
+        if (!active()) return null;
+        if (image && image.getSize().width > 1600) image = image.resize({ width: 1600, quality: 'good' });
         const png = image && !image.isEmpty() ? image.toPNG() : null;
         picked = { url: w.getURL(), title: w.getTitle(), selector: String(pick.selector || ''), tag: String(pick.tag || ''), text: String(pick.text || ''), png };
         return { url: picked.url, selector: picked.selector, tag: picked.tag, text: picked.text, picture: png ? 'data:image/png;base64,' + png.toString('base64') : '' };
       } finally {
-        picking = false; unpick = null;
-        if (!wasPaused) this.pause(false); else publish();
+        // A late frame from a closed panel must not resume a new pick.
+        if (unpick === stop) {
+          picking = false; unpick = null;
+          if (!wasPaused) this.pause(false); else publish();
+        }
       }
     },
     cancelComment() { web()?.executeJavaScriptInIsolatedWorld(999, [{ code: 'window.__maxwellPickCancel?.()' }]).catch(() => {}); return state(); },
     commentTaken() { const p = picked; picked = null; return p; },
     async close() {
-      unpick?.();
+      unpick?.(); unpick = null;
       if (view) { parent.contentView.removeChildView(view); view.webContents.close(); view = null; }
       shown = false; blocked = null; note = ''; owner = ''; approved.clear(); picked = null; picking = false; takeover = false;
       if (paused) this.pause(false);
