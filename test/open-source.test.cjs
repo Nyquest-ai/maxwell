@@ -38,6 +38,17 @@ test('the README carries the privacy statement and code signing status, and the 
   assert.match(read('build.cjs'), /path\.join\(root, 'LICENSE'\), path\.join\(root, 'NOTICE'\)/);
 });
 
+test('the 0.99.0 follow-up records completed spelling and the two decisions for Mike', () => {
+  // Check the dated entry so later releases can record either decision.
+  const entry = read('PLAN.md').split(/^\*\*(?=\d+\.\d+\.\d+ ·)/m).find(text => text.startsWith('0.99.0 ·'));
+  assert.ok(entry);
+  assert.doesNotMatch(entry, /still open.*Fix all spelling|waiting on SignPath|not code tasks|should not pick them up/i);
+  assert.match(entry, /Fix all spelling.*1\.4.*\bcomplete\b.*without a new dependency/i);
+  assert.match(entry, /Saved sign-ins.*await.*Mike/i);
+  assert.match(entry, /Code signing.*await.*Mike/i);
+  assert.match(entry, /SignPath declined/i);
+});
+
 test('the smoke runner lists existing tests and parses --filter and --source', () => {
   for (const name of SMOKES) assert.ok(fs.existsSync(path.join(root, 'test', name + '.cjs')), name);
   assert.equal(new Set(SMOKES).size, SMOKES.length);
