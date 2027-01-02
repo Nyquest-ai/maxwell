@@ -53,10 +53,113 @@ while ($true) {
 }
 `;
 
+// Windows online speech (1.3): the WinRT recognizer that Windows voice typing
+// uses. It is more accurate than System.Speech, but Microsoft's service hears
+// the audio, so it only runs when chosen in Settings and when Windows' own
+// online speech recognition setting is on (Windows refuses it otherwise; the
+// registry check just gives a clearer message before trying). It cannot read a
+// WAV file, so there is no GAMBIT_VOICE_WAV here. WinRT async calls are waited
+// on through AsTask, which Windows PowerShell 5.1 has no syntax for.
+// Passed as -Command like SCRIPT, so it has no double quotes (or backticks).
+const ONLINE_SCRIPT = String.raw`
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+function Say($o) { [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress)); [Console]::Out.Flush() }
+try {
+  Add-Type -AssemblyName System.Runtime.WindowsRuntime
+  $null = [Windows.Media.SpeechRecognition.SpeechRecognizer, Windows.Media.SpeechRecognition, ContentType = WindowsRuntime]
+  $null = [Windows.Globalization.Language, Windows.Globalization, ContentType = WindowsRuntime]
+} catch { Say @{ type = 'error'; code = 'NO_SPEECH' }; exit 3 }
+$privacy = Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy' -Name HasAccepted -ErrorAction SilentlyContinue
+if (-not $privacy -or $privacy.HasAccepted -ne 1) { Say @{ type = 'error'; code = 'NO_ONLINE' }; exit 3 }
+$asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 }
+$opTask = $asTask | Where-Object { $_.GetParameters()[0].ParameterType.Name -like 'IAsyncOperation*' } | Select-Object -First 1
+$actTask = $asTask | Where-Object { $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' } | Select-Object -First 1
+function Await($op, [Type]$type) { $t = $opTask.MakeGenericMethod($type).Invoke($null, @($op)); $t.Wait() | Out-Null; $t.Result }
+function Done($action) { $t = $actTask.Invoke($null, @($action)); $t.Wait() | Out-Null }
+# Privacy policy not accepted (0x80045509), access denied (0x80070005), no capture device (0xC00DABE0).
+# detail is for tests and diagnosis; Maxwell shows only the message for the code.
+function Fail($err, $exit) {
+  $x = $err.Exception; while ($x.InnerException) { $x = $x.InnerException }
+  $code = switch ($x.HResult) { -2147199735 { 'NO_ONLINE' } -2147024891 { 'NO_MIC' } -1072845856 { 'NO_MIC' } default { 'FAILED' } }
+  Say @{ type = 'error'; code = $code; detail = ('{0:X8} {1}' -f $x.HResult, $x.Message) }; exit $exit
+}
+$langs = @([Windows.Media.SpeechRecognition.SpeechRecognizer]::SupportedTopicLanguages)
+$want = $env:GAMBIT_CULTURE
+$lang = $langs | Where-Object { $_.LanguageTag -eq $want } | Select-Object -First 1
+if (-not $lang) { $lang = $langs | Where-Object { $_.LanguageTag.Split('-')[0] -eq $want.Split('-')[0] } | Select-Object -First 1 }
+if (-not $lang) { $lang = [Windows.Media.SpeechRecognition.SpeechRecognizer]::SystemSpeechLanguage }
+if (-not $lang) { Say @{ type = 'error'; code = 'NO_RECOGNIZER' }; exit 3 }
+try {
+  $rec = New-Object Windows.Media.SpeechRecognition.SpeechRecognizer($lang)
+  # No constraints means the predefined dictation grammar; PowerShell cannot call Add on the WinRT list anyway.
+  $compiled = Await ($rec.CompileConstraintsAsync()) ([Windows.Media.SpeechRecognition.SpeechRecognitionCompilationResult])
+} catch { Fail $_ 3 }
+switch ([string]$compiled.Status) {
+  'Success' { }
+  'TopicLanguageNotSupported' { Say @{ type = 'error'; code = 'NO_RECOGNIZER' }; exit 3 }
+  'NetworkFailure' { Say @{ type = 'error'; code = 'NO_NETWORK' }; exit 3 }
+  default { Say @{ type = 'error'; code = 'FAILED'; detail = [string]$compiled.Status }; exit 3 }
+}
+$session = $rec.ContinuousRecognitionSession
+# Maxwell times out silence itself (90 s), so Windows' own shorter default must not end the session first.
+$session.AutoStopSilenceTimeout = [TimeSpan]::FromMinutes(11)
+# Windows PowerShell cannot subscribe to WinRT events, and a script block
+# handler would run on a WinRT thread with no runspace. So each handler is a
+# compiled expression that only queues its arguments; the loop below reads them.
+$queue = New-Object 'System.Collections.Concurrent.ConcurrentQueue[object]'
+function Hook($target, $name, $tag) {
+  $X = [System.Linq.Expressions.Expression]
+  $ev = $target.GetType().GetEvent($name)
+  $ps = [System.Linq.Expressions.ParameterExpression[]]@($ev.EventHandlerType.GetMethod('Invoke').GetParameters() | ForEach-Object { $X::Parameter($_.ParameterType) })
+  $item = $X::NewArrayInit([object], [System.Linq.Expressions.Expression[]]@($X::Constant($tag, [object]), $X::Convert($ps[1], [object])))
+  $body = $X::Call($X::Constant($queue), $queue.GetType().GetMethod('Enqueue'), [System.Linq.Expressions.Expression[]]@($item))
+  $handler = $X::Lambda($ev.EventHandlerType, $body, $ps).Compile()
+  # WinRT events are added through WindowsRuntimeMarshal, with the add and remove accessors as delegates.
+  $T = $ev.EventHandlerType; $Token = [System.Runtime.InteropServices.WindowsRuntime.EventRegistrationToken]
+  $h = $X::Parameter($T); $k = $X::Parameter($Token)
+  $add = $X::Lambda([System.Func[object, object]].GetGenericTypeDefinition().MakeGenericType($T, $Token), $X::Call($X::Constant($target), $ev.GetAddMethod(), [System.Linq.Expressions.Expression[]]@($h)), [System.Linq.Expressions.ParameterExpression[]]@($h)).Compile()
+  $remove = $X::Lambda([System.Action[object]].GetGenericTypeDefinition().MakeGenericType($Token), $X::Call($X::Constant($target), $ev.GetRemoveMethod(), [System.Linq.Expressions.Expression[]]@($k)), [System.Linq.Expressions.ParameterExpression[]]@($k)).Compile()
+  [System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeMarshal].GetMethod('AddEventHandler').MakeGenericMethod($T).Invoke($null, @($add, $remove, $handler)) | Out-Null
+}
+try {
+  Hook $session 'ResultGenerated' 'rec'
+  Hook $rec 'HypothesisGenerated' 'hyp'
+  Hook $session 'Completed' 'done'
+} catch { Fail $_ 3 }
+try { Done ($session.StartAsync()) } catch { Fail $_ 4 }
+Say @{ type = 'ready'; culture = $rec.CurrentLanguage.LanguageTag }
+$buffer = New-Object byte[] 64
+$stdin = [Console]::OpenStandardInput().ReadAsync($buffer, 0, 64)
+$stopping = $false
+$item = $null
+while ($true) {
+  # StopAsync finishes the phrase in progress; Completed follows it.
+  if (-not $stopping -and $stdin.IsCompleted) { $stopping = $true; try { $null = $session.StopAsync() } catch { Say @{ type = 'end' }; exit 0 } }
+  if (-not $queue.TryDequeue([ref]$item)) { Start-Sleep -Milliseconds 80; continue }
+  $args2 = $item[1]
+  switch ($item[0]) {
+    'rec' { $r = $args2.Result; if ([string]$r.Confidence -ne 'Rejected') { Say @{ type = 'text'; text = $r.Text } } }
+    'hyp' { Say @{ type = 'partial'; text = $args2.Hypothesis.Text } }
+    'done' {
+      switch ([string]$args2.Status) {
+        'NetworkFailure' { Say @{ type = 'error'; code = 'NO_NETWORK' }; exit 5 }
+        'MicrophoneUnavailable' { Say @{ type = 'error'; code = 'NO_MIC' }; exit 5 }
+        'AudioQualityFailure' { Say @{ type = 'error'; code = 'FAILED'; detail = 'AudioQualityFailure' }; exit 5 }
+        'Unknown' { Say @{ type = 'error'; code = 'FAILED'; detail = 'Unknown' }; exit 5 }
+      }
+      Say @{ type = 'end' }; exit 0
+    }
+  }
+}
+`;
+
 const MESSAGES = {
   NO_SPEECH: 'Windows speech recognition is not available on this PC.',
   NO_RECOGNIZER: 'Windows has no speech recognizer for your language. Add one in Windows Settings → Time & language → Speech, or use Windows voice typing (Win + H).',
   NO_MIC: 'No microphone is available, or Windows blocked it. Check Windows Settings → Privacy & security → Microphone, and allow desktop apps.',
+  NO_ONLINE: 'Windows online speech is turned off. Turn on Online speech recognition in Windows Settings → Privacy & security → Speech, or choose Windows dictation in Maxwell Settings.',
+  NO_NETWORK: 'Windows online speech could not reach Microsoft\'s speech service. Check your internet connection, or choose Windows dictation in Maxwell Settings.',
   FAILED: 'Voice input stopped unexpectedly. Windows voice typing (Win + H) also works in the message box.'
 };
 
@@ -76,7 +179,8 @@ function windowsCulture() {
 }
 
 // One session at a time. emit(event) receives {type:'state'|'text'|'partial'|'level'|'error', ...}.
-function createVoice({ emit, run = spawn, now = () => Date.now(), env = process.env, culture = windowsCulture } = {}) {
+// script (1.3): SCRIPT for Windows dictation, ONLINE_SCRIPT for Windows online speech.
+function createVoice({ emit, run = spawn, now = () => Date.now(), env = process.env, culture = windowsCulture, script = SCRIPT } = {}) {
   let child = null, timer = null, started = 0, heard = 0, ended = false;
   const send = event => { try { emit(event); } catch {} };
   function finish(error) {
@@ -95,11 +199,11 @@ function createVoice({ emit, run = spawn, now = () => Date.now(), env = process.
     const tag = typeof options.culture === 'string' && CULTURE.test(options.culture) ? options.culture : culture();
     const SystemRoot = env.SystemRoot || 'C:\\Windows';
     const exe = path.join(SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-    const childEnv = { SystemRoot, GAMBIT_CULTURE: tag, ...(options.wav && { GAMBIT_VOICE_WAV: options.wav }) };
+    const childEnv = { SystemRoot, GAMBIT_CULTURE: tag, ...(options.wav && script === SCRIPT && { GAMBIT_VOICE_WAV: options.wav }) };
     for (const key of ['windir', 'TEMP', 'TMP', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'PSModulePath']) if (env[key]) childEnv[key] = env[key];
     ended = false;
     started = heard = now();
-    child = run(exe, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', SCRIPT], { windowsHide: true, shell: false, env: childEnv, stdio: ['pipe', 'pipe', 'pipe'] });
+    child = run(exe, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, shell: false, env: childEnv, stdio: ['pipe', 'pipe', 'pipe'] });
     const mine = child;
     let buffer = '', failed = '';
     mine.stdout.setEncoding?.('utf8');
@@ -146,9 +250,14 @@ function createVoice({ emit, run = spawn, now = () => Date.now(), env = process.
 // Voice engine choice (0.69): Windows dictation, or offline Moonshine when
 // chosen in Settings. A session keeps the engine it started with.
 // onlyMoonshine (1.0): Linux and macOS have no Windows dictation, so Moonshine always.
-function createVoiceChoice({ windows, moonshine, choice, onlyMoonshine = false }) {
+// online (1.3): Windows online speech, only when chosen; without it, Windows dictation.
+function createVoiceChoice({ windows, moonshine, online, choice, onlyMoonshine = false }) {
   let current = null;
-  const pick = () => (onlyMoonshine || choice() === 'moonshine' ? moonshine() : windows);
+  const pick = () => {
+    const chosen = choice();
+    if (onlyMoonshine || chosen === 'moonshine') return moonshine();
+    return chosen === 'online' && online ? online : windows;
+  };
   return {
     start(options) { if (current?.active()) return { listening: true }; current = pick(); return current.start(options); },
     stop() { return current ? current.stop() : { listening: false }; },
@@ -157,4 +266,4 @@ function createVoiceChoice({ windows, moonshine, choice, onlyMoonshine = false }
   };
 }
 
-module.exports = { createVoice, createVoiceChoice, tidy, windowsCulture, MESSAGES, SCRIPT };
+module.exports = { createVoice, createVoiceChoice, tidy, windowsCulture, MESSAGES, SCRIPT, ONLINE_SCRIPT };

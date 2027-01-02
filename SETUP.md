@@ -146,8 +146,16 @@ Click the microphone next to the message box or press **Ctrl + Shift + Space**, 
 
 - **No recognizer for your language:** add a speech language in Windows **Settings → Time & language → Speech** (or **Language & region**), then try again. Maxwell uses the recognizer for your Windows language, or the first one installed.
 - **No microphone, or it is blocked:** check Windows **Settings → Privacy & security → Microphone** and turn on **Let desktop apps access your microphone**.
-- **Accuracy:** this recognizer is the older Windows desktop engine. Speak clearly in short phrases. For better accuracy, use Windows voice typing (**Win + H**) in the message box, which can use Microsoft's online speech service if you allow it in Windows settings.
+- **Accuracy:** this recognizer is the older Windows desktop engine. Speak clearly in short phrases. For better accuracy, choose **Windows online speech** (below) or **Moonshine**, or use Windows voice typing (**Win + H**) in the message box.
 - Say "comma", "question mark", "exclamation point", "full stop", "new line" or "new paragraph" for punctuation.
+
+### Windows online speech (1.3)
+
+Choose **Settings → Voice input → Windows online speech** to use the same recognizer as Windows voice typing. It is more accurate and adds punctuation itself, but **your voice is sent to Microsoft's speech service** to be recognized. Maxwell still saves no audio and no text until it is in your message box.
+
+- It needs **Online speech recognition** turned on in Windows **Settings → Privacy & security → Speech**. If it is off, Maxwell says so and does not start.
+- It needs an internet connection. It uses your Windows language if Windows supports it for dictation, otherwise Windows' speech language.
+- There is no audio level on the chip with this engine; the words appear as you speak.
 
 ### Moonshine (offline, English)
 

@@ -59,10 +59,11 @@ async function createWindow(host, show = true, { hidden = false } = {}) {
   require('./file-window.cjs').attachFiles(win,host);
   // Voice input (0.40): Windows dictation on this PC; text comes back as 'voice' events.
   // 0.69: or offline Moonshine, when chosen in Settings (downloads its model on first use).
+  // 1.3: or Windows online speech (the recognizer behind Win + H), only when chosen.
   if(!host.voice){
     const voice=require('./voice.cjs'), emit=event=>host.push?.('voice',event);
     let moonshine=null;
-    host.voice=voice.createVoiceChoice({windows:voice.createVoice({emit}),choice:()=>host.db?.prefs?.voiceEngine,onlyMoonshine:process.platform!=='win32',
+    host.voice=voice.createVoiceChoice({windows:voice.createVoice({emit}),online:voice.createVoice({emit,script:voice.ONLINE_SCRIPT}),choice:()=>host.db?.prefs?.voiceEngine,onlyMoonshine:process.platform!=='win32',
       moonshine:()=>moonshine||(moonshine=require('./voice-moonshine.cjs').createMoonshine({emit,profileDir:host.dir}))});
   }
   const previews=require('./preview.cjs').createPreviews({host,parent:win,openViewer:require('./web-viewer.cjs').openViewer});

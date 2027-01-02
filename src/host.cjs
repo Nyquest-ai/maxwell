@@ -1658,7 +1658,8 @@ class Host {
             if(typeof data.memoryTools==='boolean')db.prefs.memoryTools=data.memoryTools;
             if(typeof data.chatTools==='boolean')db.prefs.chatTools=data.chatTools;
             if(typeof data.spellcheck==='boolean')db.prefs.spellcheck=data.spellcheck;
-            if(['windows','moonshine'].includes(data.voiceEngine))db.prefs.voiceEngine=data.voiceEngine;
+            // 'online' (1.3): Windows online speech; only voice.cjs's choice list acts on it.
+            if(['windows','online','moonshine'].includes(data.voiceEngine))db.prefs.voiceEngine=data.voiceEngine;
             if(data.ocrLanguage!==undefined){
               check(data.ocrLanguage===''||Object.hasOwn(require('./ocr-languages.cjs').LANGS,data.ocrLanguage),'Choose an OCR language from the list.');
               db.prefs.ocrLanguage=data.ocrLanguage;

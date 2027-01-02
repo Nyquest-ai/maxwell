@@ -1196,6 +1196,16 @@ test('PDFs go to OpenCode and Antigravity as documents, and a reply\'s context n
   assert.equal((await send('More')).chat.turns.at(-1).context, undefined);
 });
 
+test('Settings saves Windows online speech as a voice engine and ignores unknown ones (1.3)', async t => {
+  const { cmd, host } = fixture(t);
+  for (const engine of ['online', 'moonshine', 'windows', 'online']) {
+    await cmd('prefs', { ...host.db.prefs, voiceEngine: engine });
+    assert.equal(host.db.prefs.voiceEngine, engine);
+  }
+  await cmd('prefs', { ...host.db.prefs, voiceEngine: 'cloud; rm -rf' });
+  assert.equal(host.db.prefs.voiceEngine, 'online');
+});
+
 test('bookmarks, tags and the export source work on any chat, even while it replies (0.91)', async t => {
   const { cmd, send, host } = fixture(t);
   await cmd('scan');

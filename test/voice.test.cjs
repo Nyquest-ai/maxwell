@@ -109,6 +109,104 @@ test('Stop asks the helper to finish its phrase and ends it if it does not', asy
   assert.deepEqual(events.at(-1), { type: 'state', listening: false });
 });
 
+test('Windows online speech runs its own fixed script with the same checked environment, and never a WAV file (1.3)', () => {
+  const { run, runs } = fakeRun();
+  const v = voice.createVoice({ emit() {}, run, script: voice.ONLINE_SCRIPT, env: { SystemRoot: 'C:\\Windows', ANTHROPIC_API_KEY: 'sk-ant' }, culture: () => 'de-DE' });
+  v.start({ wav: 'C:\\x.wav', culture: 'en-GB' });
+  const { args, options } = runs[0];
+  assert.equal(args[4], voice.ONLINE_SCRIPT);
+  assert.notEqual(voice.ONLINE_SCRIPT, voice.SCRIPT);
+  // -Command text: a double quote would end it early, and a backtick would end the JS template.
+  assert.ok(!voice.ONLINE_SCRIPT.includes('"'));
+  assert.ok(!voice.ONLINE_SCRIPT.includes('`'));
+  // It uses the WinRT recognizer, and Windows' own online speech setting gates it.
+  assert.match(voice.ONLINE_SCRIPT, /Windows\.Media\.SpeechRecognition\.SpeechRecognizer/);
+  assert.match(voice.ONLINE_SCRIPT, /OnlineSpeechPrivacy/);
+  assert.match(voice.ONLINE_SCRIPT, /AutoStopSilenceTimeout/);
+  assert.equal(options.env.GAMBIT_CULTURE, 'en-GB');
+  assert.equal(options.env.GAMBIT_VOICE_WAV, undefined);
+  assert.equal(options.env.ANTHROPIC_API_KEY, undefined);
+  v.close();
+  // Windows dictation still takes a WAV file (the live test below relies on it).
+  const other = fakeRun();
+  voice.createVoice({ emit() {}, run: other.run, env: { SystemRoot: 'C:\\Windows' }, culture: () => 'en-US' }).start({ wav: 'C:\\x.wav' });
+  assert.equal(other.runs[0].options.env.GAMBIT_VOICE_WAV, 'C:\\x.wav');
+  assert.equal(other.runs[0].args[4], voice.SCRIPT);
+});
+
+test('online speech problems say what to turn on, and end the session (1.3)', () => {
+  for (const [code, pattern] of [['NO_ONLINE', /Online speech recognition.*Privacy & security → Speech/], ['NO_NETWORK', /internet connection/], ['NO_MIC', /microphone/i]]) {
+    const { run, runs } = fakeRun();
+    const events = [];
+    const v = voice.createVoice({ emit: e => events.push(e), run, script: voice.ONLINE_SCRIPT, culture: () => 'en-US' });
+    v.start();
+    say(runs[0].child, { type: 'error', code });
+    runs[0].child.emit('exit', 3);
+    assert.match(events.find(e => e.type === 'error').message, pattern, code);
+    assert.deepEqual(events.at(-1), { type: 'state', listening: false });
+    assert.ok(!v.active());
+  }
+  // Every code the script can report has a message, so none falls back to "stopped unexpectedly".
+  for (const code of new Set(voice.ONLINE_SCRIPT.match(/code = '([A-Z_]+)'/g).map(m => m.slice(8, -1)))) assert.ok(Object.hasOwn(voice.MESSAGES, code), code);
+});
+
+test('Settings can choose Windows online speech; an unknown or missing choice stays on Windows dictation (1.3)', () => {
+  const log = [];
+  const make = name => { let on = false; return { start: () => { log.push(name); on = true; return { listening: true }; }, stop: () => { on = false; return { listening: false }; }, active: () => on, close: () => { on = false; } }; };
+  const windows = make('windows'), online = make('online');
+  let choice = 'online';
+  const v = voice.createVoiceChoice({ windows, online, moonshine: () => { throw Error('Moonshine must not load'); }, choice: () => choice });
+  v.start(); v.stop();
+  choice = 'nonsense'; v.start(); v.stop();
+  choice = undefined; v.start(); v.stop();
+  assert.deepEqual(log, ['online', 'windows', 'windows']);
+  // Off Windows there is no online engine, so the choice falls back rather than failing.
+  const noOnline = voice.createVoiceChoice({ windows, moonshine: () => windows, choice: () => 'online' });
+  log.length = 0;
+  noOnline.start();
+  assert.deepEqual(log, ['windows']);
+});
+
+// The real WinRT recognizer on this PC. It listens to the microphone (it cannot
+// read a file), so this only checks that the script loads and starts, or ends
+// with one of the known messages (online speech off, no microphone, offline).
+test('Windows online speech starts, or explains why not, on this PC (1.3)', { skip: process.platform !== 'win32' }, async t => {
+  const events = [];
+  const v = voice.createVoice({ emit: e => events.push(e), script: voice.ONLINE_SCRIPT });
+  v.start();
+  for (let i = 0; i < 300 && v.active() && !events.some(e => e.type === 'state' && e.listening && !e.starting); i++) await wait(100);
+  v.stop();
+  for (let i = 0; i < 100 && v.active(); i++) await wait(100);
+  v.close();
+  const error = events.find(e => e.type === 'error');
+  t.diagnostic(error ? error.message : 'listening in ' + events.find(e => e.culture)?.culture);
+  if (error) assert.ok([voice.MESSAGES.NO_ONLINE, voice.MESSAGES.NO_MIC, voice.MESSAGES.NO_NETWORK, voice.MESSAGES.NO_RECOGNIZER, voice.MESSAGES.NO_SPEECH].includes(error.message), error.message);
+  else assert.ok(events.some(e => e.type === 'state' && e.listening && e.culture), 'it reported ready with a language');
+  assert.deepEqual(events.at(-1), { type: 'state', listening: false });
+});
+
+// Without the registry check, the script goes on to the WinRT calls (language,
+// constraints, AsTask waits, the session). Where online speech is off, Windows
+// itself refuses; that must still read as "turned off", not "stopped unexpectedly".
+test('past the setting check, the WinRT calls run and Windows refusals map to known messages (1.3)', { skip: process.platform !== 'win32' }, async t => {
+  const check = /^\$privacy = .*\r?\n^if \(-not \$privacy.*$/m;
+  assert.match(voice.ONLINE_SCRIPT, check);
+  const events = [];
+  let raw = '';
+  const run = (...a) => { const c = require('node:child_process').spawn(...a); c.stdout.on('data', d => { raw += d; }); c.stderr.on('data', d => { raw += d; }); c.on('exit', code => { raw += 'exit ' + code; }); return c; };
+  t.after(() => { if (events.some(e => e.type === 'error')) t.diagnostic(raw.slice(0, 3000)); });
+  const v = voice.createVoice({ emit: e => events.push(e), run, script: voice.ONLINE_SCRIPT.replace(check, '') });
+  v.start();
+  for (let i = 0; i < 300 && v.active() && !events.some(e => e.type === 'state' && e.listening && !e.starting); i++) await wait(100);
+  v.stop();
+  for (let i = 0; i < 100 && v.active(); i++) await wait(100);
+  v.close();
+  const error = events.find(e => e.type === 'error');
+  t.diagnostic(error ? error.message : 'listening in ' + events.find(e => e.culture)?.culture);
+  if (error) assert.notEqual(error.message, voice.MESSAGES.FAILED);
+  assert.deepEqual(events.at(-1), { type: 'state', listening: false });
+});
+
 // Real Windows dictation, fed a sentence spoken by Windows' own voice. Skipped
 // where Windows has no recognizer or voice (such as Windows Server).
 test('Windows dictation recognizes a spoken sentence on this PC', { skip: process.platform !== 'win32' }, async t => {

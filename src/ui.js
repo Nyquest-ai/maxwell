@@ -35,6 +35,12 @@ function voiceInsert(text){
   box.setRangeText(gap+text+tail,s,e,'end');
   box.dispatchEvent(new Event('input',{bubbles:true}));
 }
+// Where speech is recognized (1.3): Windows online speech sends audio to Microsoft, so the tooltip says so.
+function voiceWhere(){
+  return state.prefs?.voiceEngine==='online'&&(!window.relay?.system||window.relay.system==='win32')
+    ?'Windows online speech sends your voice to Microsoft to recognize it; Maxwell saves nothing.'
+    :'Speech is recognized on this PC and never saved.';
+}
 function voiceChip(){
   if(!voice.on)return '';
   return '<span class="chip voiceChip">'+icon('mic',14)+'<span class="ell" id="voiceHeard">'+esc(voice.partial||(voice.starting?'Starting the microphone…':'Listening… speak, then pause'))+'</span>'+
@@ -517,7 +523,7 @@ function composer() {
       btn('previewShot','image','<span class="ell">Screenshot · '+esc(p.host)+'</span>','chip','Attach a screenshot of the preview to your next message')+'</span>').join('')+
     (c.images||[]).map(i=>btn('imageRemove','image','<span class="ell">'+esc(i.name)+'</span><small>'+pictureSize(i.size)+'</small>'+icon('close',13),'chip','Remove picture '+i.name,i.id)).join('');
   $('#tools').innerHTML=mini('attach','attach','Open files and attach reviewed excerpts · Ctrl + O')+
-    btn('voice','mic','','mini'+(voice.on?' listening':''),voice.on?'Stop voice input · Ctrl + Shift + Space':'Voice input · Ctrl + Shift + Space. Speech is recognized on this PC and never saved. Windows voice typing (Win + H) also works.')+
+    btn('voice','mic','','mini'+(voice.on?' listening':''),voice.on?'Stop voice input · Ctrl + Shift + Space':'Voice input · Ctrl + Shift + Space. '+voiceWhere()+' Windows voice typing (Win + H) also works.')+
     mini('imagePick','image','Attach pictures. You can also paste or drop them into the message.')+
     mini('composeSwarm','swarm',swarmActive()?'View the running swarm':'Swarm · give this message to a team of assistants · Ctrl + G')+btn('library','grid','<span>Tools</span>','toolOpen','Open '+metalabel(id)+' tools · Ctrl + J',id)+
     btn('extensions','box',state.mcp?.names.length?'<b>'+state.mcp.names.length+'</b>':'','extOpen'+(state.mcp?.names.length?' selected':''),'Plugins & MCP for '+metalabel(id)+' · Ctrl + Shift + M',id)+
@@ -1208,10 +1214,10 @@ function preferences() {
     <p>OpenAI, Anthropic, Grok, Nyquest and local models can then list, read and search project files, and with Project edits change them, like the coding assistants. Files such as .env and keys are never shared. Turn this off to send only attached snapshots.</p>
     <p>Lets Claude Code and Antigravity run tests and checks through an inline Maxwell approval card instead of granting blanket Full access.</p>
     <label class="toggle"><input id="spellcheck" type="checkbox" ${p.spellcheck!==false?'checked':''}> Check spelling as you type · right-click an underlined word for suggestions</label>
-    <label>Voice input<select id="voiceEngine">${window.relay?.system&&window.relay.system!=='win32'?'':'<option value="windows" '+(p.voiceEngine!=='moonshine'?'selected':'')+'>Windows dictation · your Windows language</option>'}<option value="moonshine" ${p.voiceEngine==='moonshine'?'selected':''}>Moonshine · offline, English only</option></select></label>
+    <label>Voice input<select id="voiceEngine">${window.relay?.system&&window.relay.system!=='win32'?'':'<option value="windows" '+(p.voiceEngine!=='moonshine'&&p.voiceEngine!=='online'?'selected':'')+'>Windows dictation · your Windows language</option><option value="online" '+(p.voiceEngine==='online'?'selected':'')+'>Windows online speech · more accurate, uses Microsoft\'s service</option>'}<option value="moonshine" ${p.voiceEngine==='moonshine'?'selected':''}>Moonshine · offline, English only</option></select></label>
     <label>OCR also reads<select id="ocrLanguage"><option value="">English only</option></select></label>
     <p id="ocrLanguageNote">OCR always reads English. A second language downloads its model once, the first time OCR uses it.</p>
-    <p id="voiceModelNote">Both recognize speech on this PC and never save audio. Moonshine downloads its model once, the first time you use voice with it.</p>
+    <p id="voiceModelNote">${esc(voiceNote())} Moonshine downloads its model once, the first time you use voice with it.</p>
     <label class="toggle"><input id="notifications" type="checkbox" ${p.notifications!==false?'checked':''}> Show a Windows notification when a reply finishes or needs approval while you are elsewhere</label>
     <label class="toggle"><input id="closeToTray" type="checkbox" ${p.closeToTray!==false?'checked':''}> Keep Maxwell running in the notification area when you close the window</label>
     <label class="toggle"${window.relay?.system&&window.relay.system!=='win32'?' hidden':''}><input id="startWithWindows" type="checkbox" ${p.startWithWindows===true?'checked':''}> Start Maxwell in the notification area when you sign in to Windows</label>
@@ -1257,11 +1263,17 @@ async function ocrLanguageOptions(remove){
   note.innerHTML=esc('OCR always reads English. A second language downloads its model once from the tesseract.js language data (Apache-2.0), the first time OCR uses it, and checks it against a fixed checksum. ')+
     (have.length?esc('Downloaded: '+have.map(l=>l.name).join(', ')+'. ')+btn('ocrLanguagesRemove','trash','Remove them','link'):'');
 }
+// 1.3: three engines on Windows, and only one of them leaves this PC. Elsewhere only Moonshine.
+function voiceNote(){
+  return window.relay?.system&&window.relay.system!=='win32'
+    ?'Moonshine recognizes speech on this computer and never saves audio.'
+    :'Windows dictation and Moonshine recognize speech on this PC and never save audio. Windows online speech sends your voice to Microsoft and needs Online speech recognition turned on in Windows Settings → Privacy & security → Speech.';
+}
 // Moonshine model status in Settings (0.69).
 async function voiceModelNote(remove){
   const m=await call('voiceModel',remove?{remove:true}:undefined), note=$('#voiceModelNote');
   if(!note)return;
-  note.innerHTML=esc('Both recognize speech on this PC and never save audio. ')+(m.ready
+  note.innerHTML=esc(voiceNote()+' ')+(m.ready
     ?esc('The Moonshine model is downloaded ('+m.mb+' MB). ')+btn('voiceModelRemove','trash','Remove it','link')
     :esc('Moonshine downloads its model ('+m.mb+' MB, MIT licensed) from Hugging Face once, the first time you use voice with it, and checks every file.'));
 }
