@@ -4,7 +4,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { createAgentBrowser, TOOL_PREFIX, TARGET } = require('../src/agent-browser.cjs');
+const { createAgentBrowser, TOOL_PREFIX, TARGET, PICKER } = require('../src/agent-browser.cjs');
 const CLEAR = 'window.__maxwellPickClear?.()', CANCEL = 'window.__maxwellPickCancel?.()';
 const isTarget = code => Array.from({ length: 150 }, (_, i) => TARGET(i + 1)).includes(code);
 
@@ -277,4 +277,65 @@ test('a comment picks part of the page with a picture; close forgets everything'
   assert.deepEqual(children, []);
   assert.equal(ses.cleared, 1);
   assert.equal(browser.allowed('c', 'example.org'), false);
+});
+
+test('Comment retries the same crop while the page is drawing and stops if the page changes', async () => {
+  const { browser, views } = setup();
+  await browser.open('http://localhost/');
+  const w = views[0].webContents, crops = [];
+  let outline = false;
+  w.executeJavaScriptInIsolatedWorld = async (_world, [{ code }]) => {
+    if (code === CLEAR) { outline = false; return; }
+    assert.equal(code, PICKER);
+    outline = true;
+    return { rect: { x: 8, y: 10, width: 100, height: 35 }, view: { width: 800, height: 600 }, tag: 'h1' };
+  };
+  w.capturePage = async rect => {
+    crops.push({ rect, outline, paused: browser.state().paused });
+    if (crops.length === 1) throw Error('Current display surface not available for capture');
+    if (crops.length === 2) return image(0, 0, true);
+    return image(132, 69);
+  };
+  const pick = await browser.comment();
+  assert.equal(pick.picture, 'data:image/png;base64,' + Buffer.from('png').toString('base64'));
+  assert.deepEqual(crops, Array(3).fill({ rect: { x: 0, y: 0, width: 132, height: 69 }, outline: true, paused: true }));
+  assert.equal(w.invalidated, 2);
+  assert.equal(outline, false);
+  assert.equal(browser.state().paused, false);
+  assert.deepEqual(browser.commentTaken().png, Buffer.from('png'));
+
+  // A redraw must never attach the next page to the previous page's comment.
+  let attempts = 0;
+  w.capturePage = async () => {
+    attempts++;
+    w.url = 'http://localhost/next';
+    w.emit('did-navigate');
+    return image(0, 0, true);
+  };
+  assert.equal(await browser.comment(), null);
+  assert.equal(attempts, 1);
+  assert.equal(browser.commentTaken(), null);
+  assert.equal(browser.state().paused, false);
+});
+
+test('closing the panel during a capture cannot resume the assistant in a reopened panel', async () => {
+  const { browser, views } = setup();
+  await browser.open('http://localhost/');
+  const w = views[0].webContents, started = Promise.withResolvers(), frame = Promise.withResolvers();
+  w.executeJavaScriptInIsolatedWorld = async () => ({ rect: { x: 0, y: 0, width: 30, height: 30 } });
+  w.capturePage = () => { started.resolve(); return frame.promise; };
+  const old = browser.comment();
+  await started.promise;
+  await browser.close();
+  await browser.open('http://localhost/next');
+  const escape = Promise.withResolvers();
+  views[1].webContents.executeJavaScriptInIsolatedWorld = () => escape.promise;
+  const next = browser.comment();
+  frame.resolve(image(54, 54));
+  assert.equal(await old, null);
+  assert.equal(browser.state().picking, true);
+  assert.equal(browser.state().paused, true);
+  escape.resolve(null);
+  assert.equal(await next, null);
+  assert.equal(browser.state().paused, false);
 });

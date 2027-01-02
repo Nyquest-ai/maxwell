@@ -44,8 +44,8 @@ async function smoke() {
   web.setBackgroundThrottling(false);
   if (process.env.MAXWELL_SHOTS) win.showInactive();
   const run = code => web.executeJavaScript(code);
-  const until = async code => {
-    for (let i = 0; i < 160; i++) { if (await run('!!(' + code + ')')) return; await wait(50); }
+  const until = async (code, evaluate = run) => {
+    for (let i = 0; i < 160; i++) { if (await evaluate('!!(' + code + ')')) return; await wait(50); }
     throw Error('Timed out ' + code);
   };
   await until('typeof state!=="undefined"&&state&&document.querySelector("[data-do=send]")');
@@ -119,8 +119,12 @@ async function smoke() {
   console.log('PASS · Take over holds the assistant, Hand back tells it to read again, and what the user typed stays hidden');
 
   // 0.95: Comment. Click part of the page; a picture of it and the comment go into the message box.
+  // The panel can show Cancel before the page has installed its click and Escape handlers (1.2).
+  const pickerReady = () => until('typeof window.__maxwellPickCancel === "function"',
+    code => pageWeb.executeJavaScriptInIsolatedWorld(999, [{ code }]));
   const picking = run('agentBrowserUI.act("abComment")');
   await until('agentBrowserUI.state().picking&&document.querySelector(".abComment").textContent==="Cancel"');
+  await pickerReady();
   let blocked = false;
   const heldPick = tools.call('gambit_browser_read', {}).then(() => { blocked = true; });
   await wait(250);
@@ -128,6 +132,7 @@ async function smoke() {
   const r = await pageWeb.executeJavaScript('(()=>{const r=document.querySelector("h1").getBoundingClientRect();return {x:Math.round(r.left+20),y:Math.round(r.top+r.height/2)}})()');
   pageWeb.focus();
   for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) pageWeb.sendInputEvent({ type, x: r.x, y: r.y, button: 'left', clickCount: 1 });
+  await until('!agentBrowserUI.state().picking');
   await picking;
   await heldPick;
   await until('document.querySelector("#abNote")&&document.querySelector("img.abPick")');
@@ -145,8 +150,10 @@ async function smoke() {
   // Esc cancels a pick.
   const cancelled = run('agentBrowserUI.act("abComment")');
   await until('agentBrowserUI.state().picking');
+  await pickerReady();
   pageWeb.focus();
   pageWeb.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+  await until('!agentBrowserUI.state().picking');
   await cancelled;
   assert.equal(host.agentBrowser.state().picking, false);
   assert.equal(host.agentBrowser.state().paused, false);
